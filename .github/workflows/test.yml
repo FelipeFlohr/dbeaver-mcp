@@ -6,14 +6,14 @@ on:
   pull_request:
     branches: [master]
 
+permissions:
+  contents: read
+  packages: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-
-    permissions:
-      contents: read
-      packages: read
 
     steps:
       - uses: actions/checkout@v6
@@ -24,25 +24,7 @@ jobs:
           java-version: 25
           cache: maven
 
-      - name: Configure GitHub Packages credentials
-        run: |
-          mkdir -p ~/.m2
-          cat > ~/.m2/settings.xml <<SETTINGS
-          <settings>
-            <servers>
-              <server>
-                <id>github</id>
-                <username>\${env.GITHUB_ACTOR}</username>
-                <password>\${env.GITHUB_TOKEN}</password>
-              </server>
-              <server>
-                <id>github-dbeaver-config</id>
-                <username>\${env.GITHUB_ACTOR}</username>
-                <password>\${env.GITHUB_TOKEN}</password>
-              </server>
-            </servers>
-          </settings>
-          SETTINGS
+      - uses: ./.github/actions/github-packages
 
       - name: Build and test
         run: ./mvnw -B verify
@@ -50,3 +32,9 @@ jobs:
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  package:
+    needs: test
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ci

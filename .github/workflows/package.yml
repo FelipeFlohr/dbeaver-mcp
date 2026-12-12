@@ -1,0 +1,108 @@
+name: Package
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version in the zip names.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  COMMUNITY_DRIVER: org.postgresql:postgresql:42.7.9
+  SMOKE_DATABASE: smoke
+  SMOKE_USER: smoke
+  SMOKE_PASSWORD: smoke-password
+
+jobs:
+  package:
+    name: package (${{ matrix.system }}-${{ matrix.architecture }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            system: linux
+            architecture: x64
+          - runner: windows-latest
+            system: windows
+            architecture: x64
+          - runner: macos-latest
+            system: macos
+            architecture: arm64
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+
+      - uses: ./.github/actions/github-packages
+
+      - name: Build the application
+        shell: bash
+        working-directory: dbeaver-mcp
+        run: |
+          ./mvnw -B package -DskipTests
+          ./mvnw -B -q dependency:copy -Dartifact="$COMMUNITY_DRIVER" -DoutputDirectory="$RUNNER_TEMP/community"
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Package and test the launchers (Linux, macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          distribution/package.sh "${{ inputs.version }}" "${{ matrix.system }}" "${{ matrix.architecture }}"
+          sh distribution/test/launcher-test.sh
+
+      - name: Package and test the launchers (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          .\distribution\package.ps1 -Version "${{ inputs.version }}" -System "${{ matrix.system }}" -Architecture "${{ matrix.architecture }}"
+          .\distribution\test\launcher-test.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: ikalnytskyi/action-setup-postgres@v9
+        with:
+          username: ${{ env.SMOKE_USER }}
+          password: ${{ env.SMOKE_PASSWORD }}
+          database: ${{ env.SMOKE_DATABASE }}
+          port: 5432
+
+      - name: Unzip into a folder with a space and an accent
+        shell: pwsh
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP ("dbeaver mcp " + [char]0x00E7 + [char]0x00E3 + "o")
+          $zip = "target/dist/dbeaver-mcp-${{ inputs.version }}-${{ matrix.system }}-${{ matrix.architecture }}.zip"
+          if ($IsWindows) {
+            Expand-Archive -Path $zip -DestinationPath $folder
+          } else {
+            New-Item -ItemType Directory -Path $folder | Out-Null
+            unzip -q $zip -d $folder
+          }
+          "SMOKE_INSTALL=$(Join-Path $folder 'dbeaver-mcp')" >> $env:GITHUB_ENV
+
+      - name: Smoke test over STDIO
+        shell: pwsh
+        run: |
+          $jar = Get-ChildItem (Join-Path $env:RUNNER_TEMP 'community') -Filter '*.jar' | Select-Object -First 1
+          java tools/smoke/SmokeClient.java --install $env:SMOKE_INSTALL --pg-host localhost --pg-port 5432 `
+            --pg-user $env:SMOKE_USER --pg-password $env:SMOKE_PASSWORD --pg-database $env:SMOKE_DATABASE --community-jar $jar.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: dbeaver-mcp-${{ matrix.system }}-${{ matrix.architecture }}
+          path: target/dist/dbeaver-mcp-${{ inputs.version }}-${{ matrix.system }}-${{ matrix.architecture }}.zip
+          if-no-files-found: error
