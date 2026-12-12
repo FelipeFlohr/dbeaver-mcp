@@ -1,13 +1,14 @@
-#!/usr/bin/env sh
+#!/bin/sh
 set -eu
+unset CDPATH
 
 output="$1"
-script_dir=$(cd "$(dirname "$0")" && pwd)
-modules=$(sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' "$script_dir/modules.txt" | paste -sd, -)
+script_dir=$(cd -P -- "$(dirname -- "$0")" && pwd -P)
 jlink_command="jlink"
 if [ -n "${JAVA_HOME:-}" ]; then
   jlink_command="$JAVA_HOME/bin/jlink"
 fi
+modules=$(sh "$script_dir/runtime-modules.sh" | paste -sd, -)
 
 rm -rf "$output"
 "$jlink_command" \

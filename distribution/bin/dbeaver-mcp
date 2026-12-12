@@ -22,4 +22,9 @@ script=$(resolve_link "$0")
 bin_dir=$(cd -P -- "$(dirname -- "$script")" && pwd -P)
 install_dir=$(dirname -- "$bin_dir")
 
+case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+  *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*) ;;
+  *) LC_ALL=C.UTF-8; export LC_ALL ;;
+esac
+
 exec "$install_dir/runtime/bin/java" "-Ddbeavermcp.install-dir=$install_dir" ${DBEAVER_MCP_JAVA_OPTS:-} -jar "$install_dir/app/quarkus-run.jar" "$@"

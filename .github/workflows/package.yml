@@ -63,6 +63,7 @@ jobs:
         shell: bash
         run: |
           distribution/package.sh "${{ inputs.version }}" "${{ matrix.system }}" "${{ matrix.architecture }}"
+          sh distribution/test/runtime-test.sh target/dist/dbeaver-mcp/runtime
           sh distribution/test/launcher-test.sh
 
       - name: Package and test the launchers (Windows)
@@ -70,6 +71,8 @@ jobs:
         shell: powershell
         run: |
           .\distribution\package.ps1 -Version "${{ inputs.version }}" -System "${{ matrix.system }}" -Architecture "${{ matrix.architecture }}"
+          .\distribution\test\runtime-test.ps1 -Runtime target\dist\dbeaver-mcp\runtime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\distribution\test\launcher-test.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

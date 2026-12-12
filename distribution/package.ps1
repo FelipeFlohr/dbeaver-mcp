@@ -26,6 +26,9 @@ foreach ($folder in @('bin', 'app', 'databases')) {
 }
 Copy-Item (Join-Path $PSScriptRoot 'bin\dbeaver-mcp'), (Join-Path $PSScriptRoot 'bin\dbeaver-mcp.cmd') (Join-Path $tree 'bin')
 & (Join-Path $PSScriptRoot 'jlink.ps1') -Output (Join-Path $tree 'runtime')
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}
 Copy-Item (Join-Path $root 'dbeaver-mcp\target\quarkus-app\*') (Join-Path $tree 'app') -Recurse
 Copy-Item (Join-Path $PSScriptRoot 'databases\README.md') (Join-Path $tree 'databases')
 Copy-Item (Join-Path $root 'LICENSE'), (Join-Path $root 'README.md') $tree

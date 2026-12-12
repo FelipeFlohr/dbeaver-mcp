@@ -55,7 +55,7 @@ public class SmokeClient {
         new FakeDbeaver(options, workspace, dbeaver).write();
         options.communityJar().ifPresent(jar -> CommunityFolders.install(options.install(), jar));
 
-        try (McpProcess server = McpProcess.start(options.install(), environment(workspace, dbeaver), work.resolve("stderr.log"))) {
+        try (McpProcess server = McpProcess.start(options.install(), List.of("--dbeavermcp.dbeaver.workspace-dir=" + workspace), environment(dbeaver), work.resolve("stderr.log"))) {
             server.request("initialize", Json.object(
                     "protocolVersion", "2025-06-18",
                     "capabilities", Json.object(),
@@ -106,12 +106,11 @@ public class SmokeClient {
         return Json.map(Json.parse((String) content.get("text")));
     }
 
-    private static Map<String, String> environment(Path workspace, Path dbeaver) {
+    private static Map<String, String> environment(Path dbeaver) {
         Map<String, String> environment = new LinkedHashMap<>();
         for (String inherited : CLIENT_ENVIRONMENT) {
             Optional.ofNullable(System.getenv(inherited)).ifPresent(value -> environment.put(inherited, value));
         }
-        environment.put("DBEAVERMCP_DBEAVER_WORKSPACE_DIR", workspace.toString());
         environment.put("DBEAVERMCP_DBEAVER_HOME", dbeaver.resolve("home").toString());
         environment.put("DBEAVERMCP_DBEAVER_DRIVERS_FILE", dbeaver.resolve("drivers.xml").toString());
         environment.put("DBEAVERMCP_DBEAVER_DRIVERS_HOME", dbeaver.resolve("drivers").toString());
@@ -271,10 +270,12 @@ public class SmokeClient {
             reader.start();
         }
 
-        static McpProcess start(Path install, Map<String, String> environment, Path stderr) throws IOException {
+        static McpProcess start(Path install, List<String> arguments, Map<String, String> environment, Path stderr) throws IOException {
             boolean windows = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win");
             Path launcher = install.resolve("bin").resolve(windows ? "dbeaver-mcp.cmd" : "dbeaver-mcp");
-            ProcessBuilder builder = new ProcessBuilder(launcher.toString())
+            List<String> command = new ArrayList<>(List.of(launcher.toString()));
+            command.addAll(arguments);
+            ProcessBuilder builder = new ProcessBuilder(command)
                     .directory(Files.createTempDirectory("dbeaver-mcp-smoke-cwd-").toFile())
                     .redirectError(stderr.toFile());
             builder.environment().clear();
