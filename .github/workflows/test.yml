@@ -3,10 +3,13 @@ name: Tests
 on:
   push:
     branches: [master]
+  pull_request:
+    branches: [master]
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     permissions:
       contents: read
@@ -19,10 +22,30 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
+          cache: maven
 
-      - uses: gradle/actions/setup-gradle@v5
+      - name: Configure GitHub Packages credentials
+        run: |
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<SETTINGS
+          <settings>
+            <servers>
+              <server>
+                <id>github</id>
+                <username>\${env.GITHUB_ACTOR}</username>
+                <password>\${env.GITHUB_TOKEN}</password>
+              </server>
+              <server>
+                <id>github-dbeaver-config</id>
+                <username>\${env.GITHUB_ACTOR}</username>
+                <password>\${env.GITHUB_TOKEN}</password>
+              </server>
+            </servers>
+          </settings>
+          SETTINGS
 
-      - run: ./gradlew test
+      - name: Build and test
+        run: ./mvnw -B verify
         working-directory: dbeaver-mcp
         env:
           GITHUB_ACTOR: ${{ github.actor }}
