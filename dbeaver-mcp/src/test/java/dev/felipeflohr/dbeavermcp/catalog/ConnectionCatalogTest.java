@@ -193,6 +193,45 @@ class ConnectionCatalogTest {
     }
 
     @Test
+    void sshConnectionWhoseUrlCannotUseTheTunnelIsUnresolved() throws IOException {
+        downloadedTrapDriver();
+        script("mysql", MINIMAL_SCRIPT);
+        workspace.project("General").connection("mysql").provider("mysql").driver("mysql8").host("db").port("3306")
+                .url("jdbc:mysql:loadbalance://primary,replica/shop").user("u").password("p")
+                .ssh("bastion", 22, "AGENT").sshUser("tunnel");
+
+        assertUnavailable(UnavailableReason.URL_UNRESOLVED, "SSH tunnel");
+    }
+
+    @Test
+    void scriptHookRoutesAnUnusualUrlThroughTheTunnel() throws IOException {
+        downloadedTrapDriver();
+        script("mysql", """
+                import dev.felipeflohr.dbeavermcp.dialect.GenericDialectScript
+
+                class Routed extends GenericDialectScript {
+                    Optional<String> tunnelUrl(String originalUrl, String localHost, int localPort) {
+                        Optional.of("jdbc:mysql://" + localHost + ":" + localPort + "/shop")
+                    }
+                }
+                new Routed()
+                """);
+        workspace.project("General").connection("mysql").provider("mysql").driver("mysql8").host("db").port("3306")
+                .url("jdbc:mysql:loadbalance://primary,replica/shop").user("u").password("p")
+                .ssh("bastion", 22, "AGENT").sshUser("tunnel");
+
+        assertThat(onlyConnection().availability()).isInstanceOf(Available.class);
+    }
+
+    @Test
+    void sshConnectionWithoutHostIsUnresolved() {
+        workspace.project("General").connection("pg").url("jdbc:postgresql://db/app").user("reader").password("pw")
+                .ssh("bastion", 22, "AGENT").sshUser("tunnel");
+
+        assertUnavailable(UnavailableReason.URL_UNRESOLVED, "no host and port");
+    }
+
+    @Test
     void connectionWithoutUrlOrTemplateIsUnresolved() throws IOException {
         downloadedTrapDriver();
         script("mysql", MINIMAL_SCRIPT);

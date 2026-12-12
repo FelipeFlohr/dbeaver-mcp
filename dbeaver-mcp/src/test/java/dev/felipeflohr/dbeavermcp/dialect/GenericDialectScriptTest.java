@@ -30,6 +30,13 @@ class GenericDialectScriptTest {
     }
 
     @Test
+    void scriptHasNoTunnelUrlUnlessItOverridesTheHook() {
+        GenericDialectScript script = new GenericDialectScript() {};
+
+        assertThat(script.tunnelUrl("jdbc:custom:cluster=prod", "127.0.0.1", 40123)).isEmpty();
+    }
+
+    @Test
     void unboundScriptRefusesToNameItsDriver() {
         GenericDialectScript script = new GenericDialectScript() {};
 
