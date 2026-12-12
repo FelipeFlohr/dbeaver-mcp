@@ -358,7 +358,7 @@ Databases and SSH servers in containers on a shared Docker network, with the dat
 
 ## 15. Pending verifications and POCs
 
-1. jlink: module set and size (section 9.2).
+1. ~~jlink: module set and size (section 9.2).~~ Done: `distribution/modules.txt` lists 25 modules (27 in the image with their dependencies): what `jdeps --print-module-deps --recursive` finds in the fast-jar, JSch and JNA (`java.base`, `java.compiler`, `java.desktop`, `java.logging`, `java.management`, `java.naming`, `java.prefs`, `java.rmi`, `java.sql`, `java.security.jgss`, `jdk.jfr`, `jdk.net`, `jdk.security.jgss`, `jdk.unsupported`) plus the modules drivers and Groovy reach through reflection (`java.scripting`, `java.security.sasl`, `java.xml`, `java.net.http`, `jdk.charsets`, `jdk.crypto.cryptoki`, `jdk.crypto.ec`, `jdk.localedata`, `jdk.naming.dns`, `jdk.security.auth`, `jdk.zipfs`). With `--strip-debug --no-header-files --no-man-pages --compress=zip-6` the runtime is 72 MB on Windows x64 (JDK 25.0.4); the application starts on it and stops cleanly when stdin closes.
 2. Groovy + Quarkus classloader (section 13).
 3. SSH: key formats and agent on Windows (section 11).
 4. Detection of the DBeaver installation folder per system (section 5.4).
