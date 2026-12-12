@@ -1,37 +1,54 @@
-# Plano 2 — dbeaver-config: projetos, conexão completa, SSH completo, drivers embutidos e instalação do DBeaver
+# Plan 2 — dbeaver-config: projects, full connection, full SSH, built-in drivers and DBeaver installation
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Expor tudo o que o DBeaver MCP precisa ler do DBeaver: todos os projetos do workspace, os campos de conexão necessários para montar a URL JDBC, os dados completos de SSH (incluindo jump servers), as definições de driver embutidas nos plugins do DBeaver e a pasta de instalação do DBeaver.
+**Goal:** Expose everything DBeaver MCP needs to read from DBeaver: all projects in the workspace, the connection fields needed to build the JDBC URL, the full SSH data (including jump servers), the driver definitions built into DBeaver's plugins, and the DBeaver installation folder.
 
-**Architecture:** Só acréscimos compatíveis (release `1.3.0`). Novas interfaces `DBeaverWorkspace` e `DBeaverInstallation` na API, com implementações no core. Os modelos existentes ganham campos; nada é removido. A junção de credenciais com conexões continua sendo responsabilidade de quem consome (o MCP).
+**Architecture:** Compatible additions only (release `1.3.0`). New `DBeaverWorkspace` and `DBeaverInstallation` interfaces in the API, with implementations in the core. The existing models gain fields; nothing is removed. Joining credentials with connections remains the responsibility of the consumer (the MCP).
 
-**Tech Stack:** Java 17, Maven (`./mvnw`), Lombok, jspecify, Jackson 3 (`tools.jackson.core:jackson-databind`, escopo `provided`) com anotações Jackson 2.22, StAX, JUnit 5 + junit-pioneer.
+**Tech Stack:** Java 17, Maven (`./mvnw`), Lombok, jspecify, Jackson 3 (`tools.jackson.core:jackson-databind`, `provided` scope) with Jackson 2.22 annotations, StAX, JUnit 5 + junit-pioneer.
 
-**Spec:** `../dbeaver-mcp/docs/superpowers/specs/2026-12-12-rework-design.md` (seções 5.3, 5.4, 8.3, 10, 11).
+**Spec:** `../dbeaver-mcp/docs/superpowers/specs/2026-12-12-rework-design.md` (sections 5.3, 5.4, 8.3, 10, 11).
 
-**Repositório:** `C:\Users\felipe\Workspace\Repos\dbeaver-config`. **Branch:** `rework/workspace-ssh-drivers`, criada a partir de `origin/master`.
+**Repository:** `C:\Users\felipe\Workspace\Repos\dbeaver-config`. **Branch:** `rework/workspace-ssh-drivers`, created from `origin/master`.
 
 ## Global Constraints
 
-- Java 17. Compatibilidade binária com `1.2.x`: nenhum método, campo ou construtor público removido ou alterado.
-- Convenções do repositório: `@NullMarked`, modelos Lombok `@Data @NoArgsConstructor @AllArgsConstructor` com `@JsonIgnoreProperties(ignoreUnknown = true)`, asserções JUnit Jupiter `Assertions`, nomes de teste em frase camelCase sem prefixo `test`, `@TempDir` nos testes do core.
-- Toda classe de modelo nova entra em `dbeaver-config-api/src/main/resources/META-INF/native-image/dev.felipeflohr/dbeaver-config-api/reflect-config.json`; aproveitar para registrar também as `data.auth.*`, que hoje faltam.
-- XML sempre lido com DTD e entidades externas desligadas (como o `DBeaverDriverImpl` já faz).
-- Versão do release ao fim: `1.3.0`.
-- Ids reais do DBeaver 26.3 (confirmados nos `plugin.xml`): PostgreSQL `postgresql`/`postgres-jdbc` e `postgresql`/`postgresql`; Oracle `oracle`/`oracle_thin`; Firebird `jaybird`/`jaybird` (o provider do Firebird é `jaybird`, não `generic`).
+- Everything committed to the repositories is in English: code, tests, docs, commit messages.
+- No comments in code: no inline comments and no Javadoc in new or changed code.
+- Follow Clean Code: small focused classes and methods, intention-revealing names, clean abstractions.
+- Always import classes; never use fully-qualified class names inside code.
+- Record components go one per line, indented, with `) {}` on its own line (see the format below).
+- Every integration test uses Testcontainers (databases, SSH servers, everything that needs a server).
+
+```java
+public record DBeaverProject(
+        String name,
+        Path projectPath,
+        Path dbeaverPath,
+        List<Path> dataSourcesFiles,
+        @Nullable Path credentialsFile
+) {}
+```
+
+- Java 17. Binary compatibility with `1.2.x`: no public method, field or constructor removed or changed.
+- Repository conventions: `@NullMarked`, Lombok models `@Data @NoArgsConstructor @AllArgsConstructor` with `@JsonIgnoreProperties(ignoreUnknown = true)`, JUnit Jupiter `Assertions` assertions, test names as camelCase sentences without a `test` prefix, `@TempDir` in the core tests.
+- Every new model class goes into `dbeaver-config-api/src/main/resources/META-INF/native-image/dev.felipeflohr/dbeaver-config-api/reflect-config.json`; take the opportunity to also register the `data.auth.*` classes, which are missing today.
+- XML always read with DTDs and external entities turned off (as `DBeaverDriverImpl` already does).
+- Release version at the end: `1.3.0`.
+- Real DBeaver 26.3 ids (confirmed in the `plugin.xml` files): PostgreSQL `postgresql`/`postgres-jdbc` and `postgresql`/`postgresql`; Oracle `oracle`/`oracle_thin`; Firebird `jaybird`/`jaybird` (Firebird's provider is `jaybird`, not `generic`).
 
 ## Review Focus
 
-1. **Projeto sem `credentials-config.json` ou com `save-password: false`.** O esperado é a conexão ser listada sem credencial, sem exceção. Teste na Tarefa 2.
-2. **`data-sources.json` mais `data-sources-*.json` no mesmo projeto, com ids de conexão repetidos entre arquivos ou entre projetos.** O esperado é cada conexão carregar o arquivo e o projeto de origem; nada é sobrescrito silenciosamente. Teste na Tarefa 2.
-3. **Variável de ambiente `APPDATA` ausente no Windows.** O esperado é uma exceção de configuração clara, não `NullPointerException`. Teste na Tarefa 1.
-4. **`plugin.xml` com drivers declarados por referência (`<driver id="mysql3" dataSourceType="mysql"/>`, sem `class`).** O esperado é não sobrescrever a definição completa já lida. Teste na Tarefa 5.
-5. **Jump server sem credencial salva ou com tipo de autenticação diferente do servidor principal.** O esperado é cada salto carregar a própria autenticação. Teste na Tarefa 4.
+1. **Project without `credentials-config.json` or with `save-password: false`.** Expected: the connection is listed without credentials, with no exception. Test in Task 2.
+2. **`data-sources.json` plus `data-sources-*.json` in the same project, with connection ids repeated across files or across projects.** Expected: each connection carries its source file and project; nothing is silently overwritten. Test in Task 2.
+3. **`APPDATA` environment variable missing on Windows.** Expected: a clear configuration exception, not a `NullPointerException`. Test in Task 1.
+4. **`plugin.xml` with drivers declared by reference (`<driver id="mysql3" dataSourceType="mysql"/>`, no `class`).** Expected: it does not overwrite the full definition already read. Test in Task 5.
+5. **Jump server without a saved credential or with an authentication type different from the main server's.** Expected: each hop carries its own authentication. Test in Task 4.
 
 ---
 
-### Task 1: Workspace e projetos
+### Task 1: Workspace and projects
 
 **Files:**
 - Create: `dbeaver-config-api/src/main/java/dev/felipeflohr/dbeaverconfig/DBeaverWorkspace.java`
@@ -40,7 +57,7 @@
 - Create: `dbeaver-config-core/src/main/java/dev/felipeflohr/dbeaverconfig/DBeaverWorkspaceImpl.java`
 - Create: `dbeaver-config-core/src/main/java/dev/felipeflohr/dbeaverconfig/exception/DBeaverWorkspaceDoesNotExistException.java`
 - Create: `dbeaver-config-api/src/main/java/dev/felipeflohr/dbeaverconfig/exception/DBeaverDataDirectoryUnavailableException.java`
-- Modify: `dbeaver-config-api/src/main/java/dev/felipeflohr/dbeaverconfig/data/config/DBeaverDirectoryProvider.java` (lança `DBeaverDataDirectoryUnavailableException` quando `APPDATA` falta)
+- Modify: `dbeaver-config-api/src/main/java/dev/felipeflohr/dbeaverconfig/data/config/DBeaverDirectoryProvider.java` (throws `DBeaverDataDirectoryUnavailableException` when `APPDATA` is missing)
 - Test: `dbeaver-config-core/src/test/java/dev/felipeflohr/dbeaverconfig/DBeaverWorkspaceImplTest.java`, `dbeaver-config-api/src/test/java/dev/felipeflohr/dbeaver/data/config/DBeaverWorkspaceConfigTest.java`
 
 **Interfaces:**
@@ -55,168 +72,183 @@
       public DBeaverWorkspaceConfig(Path workspacePath)
       public static DBeaverWorkspaceConfig ofDefault() throws DBeaverConfigException   // <DBeaverData>/workspace6
   }
-  public record DBeaverProject(String name, Path projectPath, Path dbeaverPath,
-                               List<Path> dataSourcesFiles, @Nullable Path credentialsFile) {}
+  public record DBeaverProject(
+          String name,
+          Path projectPath,
+          Path dbeaverPath,
+          List<Path> dataSourcesFiles,
+          @Nullable Path credentialsFile
+  ) {}
   ```
-- Regras: projeto = subpasta direta do workspace (exceto `.metadata`) que contém `.dbeaver/`. `dataSourcesFiles` = `data-sources.json` primeiro, depois `data-sources-*.json` em ordem alfabética. `credentialsFile` = `.dbeaver/credentials-config.json` se existir, senão `null`. Projetos ordenados por nome, `General` primeiro. Projetos ligados de fora do workspace ficam fora (desenho, seção 8.3). Workspace inexistente → `DBeaverWorkspaceDoesNotExistException`.
+- Rules: project = a direct subfolder of the workspace (except `.metadata`) that contains `.dbeaver/`. `dataSourcesFiles` = `data-sources.json` first, then `data-sources-*.json` in alphabetical order. `credentialsFile` = `.dbeaver/credentials-config.json` if it exists, otherwise `null`. Projects sorted by name, `General` first. Projects linked from outside the workspace are left out (design, section 8.3). Nonexistent workspace → `DBeaverWorkspaceDoesNotExistException`.
 
-- [ ] **Step 1: Criar a branch** — `git fetch origin && git switch -c rework/workspace-ssh-drivers origin/master && git branch --unset-upstream`
-- [ ] **Step 2: Testes que falham** (`DBeaverWorkspaceImplTest`, com `@TempDir` montando um workspace falso)
-  - `listsEveryProjectWithADbeaverFolder` — `General`, `Clientes`, `zeta`; `.metadata` e uma pasta sem `.dbeaver/` ignoradas; ordem `General, Clientes, zeta`.
+- [ ] **Step 1: Create the branch** — `git fetch origin && git switch -c rework/workspace-ssh-drivers origin/master && git branch --unset-upstream`
+- [ ] **Step 2: Failing tests** (`DBeaverWorkspaceImplTest`, with `@TempDir` building a fake workspace)
+  - `listsEveryProjectWithADbeaverFolder` — `General`, `Clientes`, `zeta`; `.metadata` and a folder without `.dbeaver/` ignored; order `General, Clientes, zeta`.
   - `collectsMainAndExtraDataSourcesFilesInOrder` — `data-sources.json`, `data-sources-b.json`, `data-sources-a.json` → `[data-sources.json, data-sources-a.json, data-sources-b.json]`.
   - `projectWithoutCredentialsHasNullCredentialsFile`
   - `projectWithoutDataSourcesHasEmptyList`
   - `throwsWhenWorkspaceDoesNotExist`
   - `DBeaverWorkspaceConfigTest.throwsClearErrorWhenAppDataIsMissingOnWindows` — `@SetSystemProperty(key="os.name", value="Windows 11")`, `@ClearEnvironmentVariable(key="APPDATA")` → `DBeaverDataDirectoryUnavailableException`.
-- [ ] **Step 3: Rodar e ver falhar** — `./mvnw -B test -Dtest='DBeaverWorkspace*Test'` → FAIL.
-- [ ] **Step 4: Implementar** conforme as regras.
-- [ ] **Step 5: Rodar e ver passar** — `./mvnw -B verify` → BUILD SUCCESS.
+- [ ] **Step 3: Run and watch it fail** — `./mvnw -B test -Dtest='DBeaverWorkspace*Test'` → FAIL.
+- [ ] **Step 4: Implement** according to the rules.
+- [ ] **Step 5: Run and watch it pass** — `./mvnw -B verify` → BUILD SUCCESS.
 - [ ] **Step 6: Commit** — `git add -A && git commit -m "feat: list every DBeaver project in the workspace"`
 
 ---
 
-### Task 2: Conexão completa (campos de URL, propriedades, origem, senha salva)
+### Task 2: Full connection (URL fields, properties, origin, saved password)
 
 **Files:**
 - Modify: `dbeaver-config-api/src/main/java/dev/felipeflohr/dbeaverconfig/data/datasource/DBeaverConnectionConfiguration.java`
 - Modify: `dbeaver-config-api/src/main/java/dev/felipeflohr/dbeaverconfig/data/datasource/DBeaverConnection.java`
-- Modify: `dbeaver-config-core/src/main/java/dev/felipeflohr/dbeaverconfig/DBeaverDataSourceImpl.java` (não muda comportamento; só os modelos)
-- Modify: `dbeaver-config-core/src/test/resources/data-sources.json` (casos novos abaixo)
+- Modify: `dbeaver-config-core/src/main/java/dev/felipeflohr/dbeaverconfig/DBeaverDataSourceImpl.java` (behavior does not change; only the models)
+- Modify: `dbeaver-config-core/src/test/resources/data-sources.json` (new cases below)
 - Test: `dbeaver-config-core/src/test/java/dev/felipeflohr/dbeaverconfig/DBeaverDataSourceImplTest.java`
 
 **Interfaces:**
-- Produces (campos novos, nomes JSON do DBeaver entre parênteses):
-  - `DBeaverConnectionConfiguration`: `@Nullable String host`, `@Nullable String port` (string, como o DBeaver grava), `@Nullable String database`, `@Nullable String server`, `@Nullable String configurationType` (`"configurationType"`: `MANUAL` ou `URL`), `@Nullable String authModel` (`"auth-model"`), `Map<String, String> properties` (`"properties"`, padrão vazio), `Map<String, String> providerProperties` (`"provider-properties"`, padrão vazio).
+- Produces (new fields, DBeaver's JSON names in parentheses):
+  - `DBeaverConnectionConfiguration`: `@Nullable String host`, `@Nullable String port` (string, as DBeaver writes it), `@Nullable String database`, `@Nullable String server`, `@Nullable String configurationType` (`"configurationType"`: `MANUAL` or `URL`), `@Nullable String authModel` (`"auth-model"`), `Map<String, String> properties` (`"properties"`, default empty), `Map<String, String> providerProperties` (`"provider-properties"`, default empty).
   - `DBeaverConnection`: `boolean savePassword` (`"save-password"`), `@Nullable String folder`.
-  - Os construtores `@AllArgsConstructor` mudam de aridade; manter também o construtor antigo, escrito à mão, para compatibilidade binária.
+  - The `@AllArgsConstructor` constructors change arity; also keep the old constructor, handwritten, for binary compatibility.
 
-- [ ] **Step 1: Testes que falham**
+- [ ] **Step 1: Failing tests**
   - `readsManualConnectionFields` — `host`, `port` `"5432"`, `database`, `configurationType` `MANUAL`.
-  - `readsUrlModeConnection` — `configurationType` `URL`, `url` preenchida, `host` nulo.
-  - `readsDriverPropertiesAndProviderProperties` — `properties` `{"ssl":"true"}`; `providerProperties` Oracle `{"@dbeaver-sid-service@":"SID"}`.
-  - `readsSavePasswordFlag` — uma conexão `true`, outra `false`.
-  - `keepsLegacyConstructorWorking` — `new DBeaverConnectionConfiguration(url, type, handlers)` ainda compila e preenche os mapas vazios.
-- [ ] **Step 2: Rodar e ver falhar** — `./mvnw -B -pl dbeaver-config-core -am test -Dtest=DBeaverDataSourceImplTest` → FAIL.
-- [ ] **Step 3: Implementar** os campos e o construtor legado.
-- [ ] **Step 4: Rodar e ver passar** — `./mvnw -B verify`.
+  - `readsUrlModeConnection` — `configurationType` `URL`, `url` filled in, `host` null.
+  - `readsDriverPropertiesAndProviderProperties` — `properties` `{"ssl":"true"}`; Oracle `providerProperties` `{"@dbeaver-sid-service@":"SID"}`.
+  - `readsSavePasswordFlag` — one connection `true`, another `false`.
+  - `keepsLegacyConstructorWorking` — `new DBeaverConnectionConfiguration(url, type, handlers)` still compiles and fills the maps as empty.
+- [ ] **Step 2: Run and watch it fail** — `./mvnw -B -pl dbeaver-config-core -am test -Dtest=DBeaverDataSourceImplTest` → FAIL.
+- [ ] **Step 3: Implement** the fields and the legacy constructor.
+- [ ] **Step 4: Run and watch it pass** — `./mvnw -B verify`.
 - [ ] **Step 5: Commit** — `git commit -am "feat: expose host, port, database, configuration type and driver properties of a connection"`
 
 ---
 
-### Task 3: Capturar o formato real de SSH com jump servers no DBeaver 26.3
+### Task 3: Capture the real SSH format with jump servers in DBeaver 26.3
 
-O formato das propriedades de cada jump server (`data-sources.json`) e das credenciais dele (`credentials-config.json`) não está documentado e não aparece como constante nos plugins do DBeaver (só `jumpServer.count`). Esta tarefa gera as fixtures reais.
+The format of each jump server's properties (`data-sources.json`) and of its credentials (`credentials-config.json`) is not documented and does not appear as a constant in DBeaver's plugins (only `jumpServer.count`). This task generates the real fixtures.
 
 **Files:**
 - Create: `dbeaver-config-core/src/test/resources/ssh/data-sources.json`, `ssh/credentials-config.json`
-- Create: `dbeaver-config-core/src/test/resources/ssh/README.md` (como as fixtures foram geradas, versão do DBeaver)
+- Create: `dbeaver-config-core/src/test/resources/ssh/README.md` (how the fixtures were generated, DBeaver version)
 
-- [ ] **Step 1: Gerar as conexões de exemplo no DBeaver 26.3 instalado na máquina do Felipe**
+- [ ] **Step 1: Generate the sample connections in the DBeaver 26.3 installed on Felipe's machine**
 
-O DBeaver está em `%LOCALAPPDATA%\DBeaver` e o workspace em `%APPDATA%\DBeaverData\workspace6`. Pedir ao Felipe (ou, com a permissão dele, usar computer use na janela do DBeaver) para criar num projeto de teste chamado `mcp-fixtures`, com hosts falsos (`ssh1.example.test` etc.) e sem testar a conexão:
-1. Postgres com SSH por senha, senha salva.
-2. Postgres com SSH por chave sem passphrase (`C:\keys\id_ed25519`).
-3. Postgres com SSH por chave com passphrase salva.
-4. Postgres com SSH por agente.
-5. Postgres com SSH por senha e **dois jump servers**: o primeiro por chave com passphrase, o segundo por senha.
-6. Oracle com SID (`@dbeaver-sid-service@` = SID) e Oracle com service name.
-7. Firebird (`jaybird`) com caminho de arquivo.
-8. Uma conexão com "Save password" desmarcado.
+DBeaver is in `%LOCALAPPDATA%\DBeaver` and the workspace in `%APPDATA%\DBeaverData\workspace6`. Ask Felipe (or, with his permission, use computer use on the DBeaver window) to create, in a test project called `mcp-fixtures`, with fake hosts (`ssh1.example.test` etc.) and without testing the connection:
+1. Postgres with SSH by password, password saved.
+2. Postgres with SSH by key without passphrase (`C:\keys\id_ed25519`).
+3. Postgres with SSH by key with saved passphrase.
+4. Postgres with SSH by agent.
+5. Postgres with SSH by password and **two jump servers**: the first by key with passphrase, the second by password.
+6. Oracle with SID (`@dbeaver-sid-service@` = SID) and Oracle with service name.
+7. Firebird (`jaybird`) with a file path.
+8. A connection with "Save password" unchecked.
 
-- [ ] **Step 2: Copiar e decifrar**
+- [ ] **Step 2: Copy and decrypt**
 
-Copiar `workspace6/mcp-fixtures/.dbeaver/data-sources.json` e `credentials-config.json` para `src/test/resources/ssh/`. Decifrar o credentials com o próprio `DBeaverCipherImpl` num teste temporário para registrar no `README.md` da pasta as chaves JSON encontradas para os jump servers (ex.: `network/ssh_tunnel/...`). Conferir que não há segredo real nas fixtures (só valores falsos digitados no passo anterior).
+Copy `workspace6/mcp-fixtures/.dbeaver/data-sources.json` and `credentials-config.json` to `src/test/resources/ssh/`. Decrypt the credentials with `DBeaverCipherImpl` itself in a temporary test, to record in the folder's `README.md` the JSON keys found for the jump servers (e.g. `network/ssh_tunnel/...`). Check that there are no real secrets in the fixtures (only the fake values typed in the previous step).
 
 - [ ] **Step 3: Commit** — `git add dbeaver-config-core/src/test/resources/ssh && git commit -m "test: add DBeaver 26.3 SSH and jump server fixtures"`
 
 ---
 
-### Task 4: SSH completo (principal + jump servers)
+### Task 4: Full SSH (main + jump servers)
 
 **Files:**
 - Modify: `dbeaver-config-api/src/main/java/dev/felipeflohr/dbeaverconfig/data/datasource/DBeaverConnectionConfigurationSSHTunnelProperties.java`
 - Modify: `dbeaver-config-api/src/main/java/dev/felipeflohr/dbeaverconfig/data/datasource/DBeaverConnectionConfigurationSSHTunnelHandler.java`
 - Create: `dbeaver-config-api/src/main/java/dev/felipeflohr/dbeaverconfig/data/datasource/DBeaverSSHJumpServer.java`
-- Modify: `dbeaver-config-api/src/main/java/dev/felipeflohr/dbeaverconfig/data/auth/DBeaverAuthConnectionData.java` (credenciais dos jump servers, na chave descoberta na Tarefa 3)
+- Modify: `dbeaver-config-api/src/main/java/dev/felipeflohr/dbeaverconfig/data/auth/DBeaverAuthConnectionData.java` (jump servers' credentials, at the key discovered in Task 3)
 - Test: `dbeaver-config-core/src/test/java/dev/felipeflohr/dbeaverconfig/DBeaverSshFixturesTest.java`
 
 **Interfaces:**
 - Produces:
   - `DBeaverConnectionConfigurationSSHTunnelHandler`: `boolean savePassword` (`"save-password"`).
-  - `DBeaverConnectionConfigurationSSHTunnelProperties`: `List<DBeaverSSHJumpServer> getJumpServers()` (lido das propriedades indexadas no formato da Tarefa 3, na ordem do índice; vazio sem jump servers), mais `@Nullable String localHost`, `@Nullable Integer localPort`, `@Nullable String remoteHost`, `@Nullable Integer remotePort`, `boolean shareTunnels`.
-  - `public record DBeaverSSHJumpServer(int index, String host, int port, String authType, @Nullable String keyPath, boolean enabled)` com `Optional<DBeaverSSHAuthType> authTypeValue()`.
-  - `DBeaverAuthConnectionData`: `Map<Integer, DBeaverAuthSSHTunnel> getJumpServerCredentials()` (vazio quando não há).
-  - Se o formato real exigir um `@JsonAnySetter` para propriedades com índice, implementá-lo no modelo de propriedades; o mapeamento fica encapsulado ali.
+  - `DBeaverConnectionConfigurationSSHTunnelProperties`: `List<DBeaverSSHJumpServer> getJumpServers()` (read from the indexed properties in the format from Task 3, in index order; empty without jump servers), plus `@Nullable String localHost`, `@Nullable Integer localPort`, `@Nullable String remoteHost`, `@Nullable Integer remotePort`, `boolean shareTunnels`.
+  - `DBeaverSSHJumpServer`, with `Optional<DBeaverSSHAuthType> authTypeValue()`:
+    ```java
+    public record DBeaverSSHJumpServer(
+            int index,
+            String host,
+            int port,
+            String authType,
+            @Nullable String keyPath,
+            boolean enabled
+    ) {}
+    ```
+  - `DBeaverAuthConnectionData`: `Map<Integer, DBeaverAuthSSHTunnel> getJumpServerCredentials()` (empty when there are none).
+  - If the real format requires a `@JsonAnySetter` for indexed properties, implement it in the properties model; the mapping stays encapsulated there.
 
-- [ ] **Step 1: Testes que falham** (contra as fixtures da Tarefa 3)
+- [ ] **Step 1: Failing tests** (against the Task 3 fixtures)
   - `passwordTunnelHasPasswordAuthAndSavedPassword`
   - `keyTunnelWithoutPassphraseHasKeyPathAndNoPassword`
   - `keyTunnelWithPassphraseStoresThePassphraseAsPassword`
   - `agentTunnelHasAgentAuthAndNoSecrets`
-  - `jumpServersAreReadInOrderWithTheirOwnAuth` — dois saltos; o primeiro `PUBLIC_KEY` com `keyPath` e passphrase; o segundo `PASSWORD`.
+  - `jumpServersAreReadInOrderWithTheirOwnAuth` — two hops; the first `PUBLIC_KEY` with `keyPath` and passphrase; the second `PASSWORD`.
   - `connectionWithoutSavedPasswordHasNoCredentials`
   - `tunnelWithoutJumpServersHasEmptyList`
-- [ ] **Step 2: Rodar e ver falhar** — `./mvnw -B -pl dbeaver-config-core -am test -Dtest=DBeaverSshFixturesTest`.
-- [ ] **Step 3: Implementar.**
-- [ ] **Step 4: Rodar e ver passar** — `./mvnw -B verify`.
+- [ ] **Step 2: Run and watch it fail** — `./mvnw -B -pl dbeaver-config-core -am test -Dtest=DBeaverSshFixturesTest`.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run and watch it pass** — `./mvnw -B verify`.
 - [ ] **Step 5: Commit** — `git commit -am "feat: read SSH jump servers and their credentials"`
 
 ---
 
-### Task 5: Instalação do DBeaver e drivers embutidos nos plugins
+### Task 5: DBeaver installation and drivers built into the plugins
 
 **Files:**
 - Create: `dbeaver-config-api/src/main/java/dev/felipeflohr/dbeaverconfig/DBeaverInstallation.java`
 - Create: `dbeaver-config-api/src/main/java/dev/felipeflohr/dbeaverconfig/data/config/DBeaverInstallationConfig.java`
 - Create: `dbeaver-config-core/src/main/java/dev/felipeflohr/dbeaverconfig/DBeaverInstallationImpl.java`
 - Create: `dbeaver-config-core/src/main/java/dev/felipeflohr/dbeaverconfig/BuiltInDriversReader.java`
-- Modify: `dbeaver-config-api/src/main/java/dev/felipeflohr/dbeaverconfig/data/driver/DBeaverDrivers.java` (método de mescla)
-- Create: `dbeaver-config-core/src/test/resources/plugins/` — `plugin.xml` reais (licença Apache 2.0 do DBeaver) dos plugins `ext.postgresql`, `ext.oracle`, `ext.firebird`, `ext.mysql`, `ext.generic`, empacotados em jars de teste pelo próprio teste
+- Modify: `dbeaver-config-api/src/main/java/dev/felipeflohr/dbeaverconfig/data/driver/DBeaverDrivers.java` (merge method)
+- Create: `dbeaver-config-core/src/test/resources/plugins/` — real `plugin.xml` files (DBeaver's Apache 2.0 license) from the `ext.postgresql`, `ext.oracle`, `ext.firebird`, `ext.mysql`, `ext.generic` plugins, packaged into test jars by the test itself
 - Test: `DBeaverInstallationImplTest.java`, `BuiltInDriversReaderTest.java`
 
 **Interfaces:**
 - Produces:
   ```java
   public interface DBeaverInstallation {
-      Optional<Path> findInstallation(DBeaverInstallationConfig config);   // primeira candidata que tem plugins/org.jkiss.dbeaver.*.jar
+      Optional<Path> findInstallation(DBeaverInstallationConfig config);   // first candidate that has plugins/org.jkiss.dbeaver.*.jar
       Optional<Path> findInstallation();
       DBeaverDrivers getBuiltInDrivers(Path dbeaverHome) throws DBeaverConfigException;
   }
   public class DBeaverInstallationConfig {   // @Data
-      private List<Path> candidates;          // ofDefault(): candidatas por sistema, na ordem abaixo
+      private List<Path> candidates;          // ofDefault(): candidates per system, in the order below
       public static DBeaverInstallationConfig ofDefault()
-      public static DBeaverInstallationConfig of(Path explicitHome)   // só a pasta indicada
+      public static DBeaverInstallationConfig of(Path explicitHome)   // only the given folder
   }
   // DBeaverDrivers
-  public DBeaverDrivers mergedWith(DBeaverDrivers overrides)   // overrides (drivers.xml) vence campo a campo quando não nulo; bibliotecas vêm do override se ele tiver alguma
+  public DBeaverDrivers mergedWith(DBeaverDrivers overrides)   // overrides (drivers.xml) wins field by field when non-null; libraries come from the override if it has any
   ```
-- Candidatas padrão, nesta ordem: Windows `%LOCALAPPDATA%\DBeaver`, `%ProgramFiles%\DBeaver`, `%ProgramFiles(x86)%\DBeaver`; macOS `/Applications/DBeaver.app/Contents/Eclipse`, `~/Applications/DBeaver.app/Contents/Eclipse`; Linux `/usr/share/dbeaver-ce`, `/usr/share/dbeaver`, `/opt/dbeaver`, `/opt/dbeaver-ce`, `/snap/dbeaver-ce/current/usr/share/dbeaver-ce`, `/var/lib/flatpak/app/io.dbeaver.DBeaverCommunity/current/active/files/dbeaver`, `~/.local/share/flatpak/app/io.dbeaver.DBeaverCommunity/current/active/files/dbeaver`.
-- `BuiltInDriversReader`: lê `plugin.xml` de cada `plugins/org.jkiss.dbeaver.ext.*.jar` (e de pastas `plugins/org.jkiss.dbeaver.ext.*/plugin.xml`, quando o plugin vier descompactado). Provider = `id` do `<datasource>` que contém o `<drivers>`; de cada `<driver>` lê `id`, `label` → `name`, `class`, `sampleURL` → `sampleUrl`, `defaultPort` → `port`, `defaultDatabase`, `defaultUser`, `description`. Um `<driver>` sem `class` (referência) não sobrescreve uma definição já lida. Bibliotecas dos plugins não são lidas (os jars baixados vêm do `drivers.xml`).
+- Default candidates, in this order: Windows `%LOCALAPPDATA%\DBeaver`, `%ProgramFiles%\DBeaver`, `%ProgramFiles(x86)%\DBeaver`; macOS `/Applications/DBeaver.app/Contents/Eclipse`, `~/Applications/DBeaver.app/Contents/Eclipse`; Linux `/usr/share/dbeaver-ce`, `/usr/share/dbeaver`, `/opt/dbeaver`, `/opt/dbeaver-ce`, `/snap/dbeaver-ce/current/usr/share/dbeaver-ce`, `/var/lib/flatpak/app/io.dbeaver.DBeaverCommunity/current/active/files/dbeaver`, `~/.local/share/flatpak/app/io.dbeaver.DBeaverCommunity/current/active/files/dbeaver`.
+- `BuiltInDriversReader`: reads the `plugin.xml` of each `plugins/org.jkiss.dbeaver.ext.*.jar` (and of `plugins/org.jkiss.dbeaver.ext.*/plugin.xml` folders, when the plugin comes unpacked). Provider = the `id` of the `<datasource>` that contains the `<drivers>`; from each `<driver>` it reads `id`, `label` → `name`, `class`, `sampleURL` → `sampleUrl`, `defaultPort` → `port`, `defaultDatabase`, `defaultUser`, `description`. A `<driver>` without `class` (a reference) does not overwrite a definition already read. The plugins' libraries are not read (the downloaded jars come from `drivers.xml`).
 
-- [ ] **Step 1: Testes que falham**
-  - `findsTheFirstCandidateThatContainsDbeaverPlugins` (`@TempDir` com duas candidatas, só a segunda válida)
+- [ ] **Step 1: Failing tests**
+  - `findsTheFirstCandidateThatContainsDbeaverPlugins` (`@TempDir` with two candidates, only the second valid)
   - `returnsEmptyWhenNoCandidateIsAnInstallation`
   - `explicitHomeIsTheOnlyCandidate`
-  - `readsBuiltInDriversFromPluginJars` — `postgresql/postgres-jdbc` com `org.postgresql.Driver` e `jdbc:postgresql://{host}[:{port}]/[{database}]`; `oracle/oracle_thin`; `jaybird/jaybird` com `jdbc:firebirdsql://{host}:{port}/{file}`; `mysql/mysql8`.
-  - `referenceDriverWithoutClassDoesNotOverwriteTheDefinition` — `mysql/mysql3` sem `class` não apaga uma definição anterior.
-  - `drivers.xml overrides built-in fields and supplies jars` (`mergeKeepsBuiltInClassAndTakesJarsFromDriversXml`) — `drivers.xml` só com `<library>`/`<file>` de `postgres-jdbc` → resultado com `class` do plugin e jars do `drivers.xml`.
+  - `readsBuiltInDriversFromPluginJars` — `postgresql/postgres-jdbc` with `org.postgresql.Driver` and `jdbc:postgresql://{host}[:{port}]/[{database}]`; `oracle/oracle_thin`; `jaybird/jaybird` with `jdbc:firebirdsql://{host}:{port}/{file}`; `mysql/mysql8`.
+  - `referenceDriverWithoutClassDoesNotOverwriteTheDefinition` — `mysql/mysql3` without `class` does not erase an earlier definition.
+  - `drivers.xml overrides built-in fields and supplies jars` (`mergeKeepsBuiltInClassAndTakesJarsFromDriversXml`) — `drivers.xml` with only `<library>`/`<file>` of `postgres-jdbc` → result with the plugin's `class` and the jars from `drivers.xml`.
   - `xxeIsDisabledInPluginXml`
-- [ ] **Step 2: Rodar e ver falhar.**
-- [ ] **Step 3: Implementar.** `DBeaverDriverConfig` ganha `public static DBeaverDriverConfig ofDefault(@Nullable Path dbeaverHome)` para que `${dbeaver_home}` resolva quando a instalação for encontrada.
-- [ ] **Step 4: Rodar e ver passar** — `./mvnw -B verify`.
+- [ ] **Step 2: Run and watch it fail.**
+- [ ] **Step 3: Implement.** `DBeaverDriverConfig` gains `public static DBeaverDriverConfig ofDefault(@Nullable Path dbeaverHome)` so that `${dbeaver_home}` resolves when the installation is found.
+- [ ] **Step 4: Run and watch it pass** — `./mvnw -B verify`.
 - [ ] **Step 5: Commit** — `git commit -am "feat: detect the DBeaver installation and read its built-in driver definitions"`
 
 ---
 
-### Task 6: Correções pequenas, README e release 1.3.0
+### Task 6: Small fixes, README and release 1.3.0
 
 **Files:**
-- Modify: `DBeaverDataSourceConfigFileDoesNotExistException` (mensagem diz "credentials"; corrigir para "data sources")
-- Modify: `pom.xml` (versão explícita do `maven-compiler-plugin` e `<maven.compiler.release>17</maven.compiler.release>` no lugar de source/target)
-- Modify: `reflect-config.json` (todas as classes novas e as `data.auth.*`)
-- Modify: `README.md` (módulos e as interfaces `DBeaverWorkspace`, `DBeaverInstallation`, `DBeaverDriver`)
+- Modify: `DBeaverDataSourceConfigFileDoesNotExistException` (message says "credentials"; fix to "data sources")
+- Modify: `pom.xml` (explicit `maven-compiler-plugin` version and `<maven.compiler.release>17</maven.compiler.release>` instead of source/target)
+- Modify: `reflect-config.json` (all the new classes and the `data.auth.*` ones)
+- Modify: `README.md` (modules and the `DBeaverWorkspace`, `DBeaverInstallation`, `DBeaverDriver` interfaces)
 - Test: `DBeaverDataSourceConfigTest.messageNamesTheDataSourcesFile`
 
-- [ ] **Step 1: Teste da mensagem, falhando** → **Step 2: corrigir** → **Step 3:** `./mvnw -B verify` → BUILD SUCCESS.
-- [ ] **Step 4: Commit e push** — `git commit -am "fix: name the data sources file in its missing-file error" && git push -u origin rework/workspace-ssh-drivers`
-- [ ] **Step 5: Abrir o PR para `master`** com `gh pr create`. **O merge e o release `v1.3.0` são do Felipe** (o workflow publica ao marcar a release como pre-release). Até lá, os planos seguintes usam `./mvnw -B install -Drevision=1.3.0 -DskipTests` a partir desta branch.
+- [ ] **Step 1: Failing message test** → **Step 2: fix it** → **Step 3:** `./mvnw -B verify` → BUILD SUCCESS.
+- [ ] **Step 4: Commit and push** — `git commit -am "fix: name the data sources file in its missing-file error" && git push -u origin rework/workspace-ssh-drivers`
+- [ ] **Step 5: Open the PR to `master`** with `gh pr create`. **The merge and the `v1.3.0` release are Felipe's** (the workflow publishes when the release is marked as a pre-release). Until then, the following plans use `./mvnw -B install -Drevision=1.3.0 -DskipTests` from this branch.
