@@ -51,6 +51,11 @@ public record OracleE2EDatabase(
     }
 
     @Override
+    public int internalPort() {
+        return 1521;
+    }
+
+    @Override
     public void describe(ConnectionFixture connection, JdbcDatabaseContainer<?> container) {
         connection.host(container.getHost())
                 .port(String.valueOf(container.getFirstMappedPort()))

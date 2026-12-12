@@ -25,11 +25,16 @@ public final class E2ESupport implements AutoCloseable {
     }
 
     public static E2ESupport start(E2EDatabase database) {
+        return start(database, E2ERoute.DIRECT);
+    }
+
+    public static E2ESupport start(E2EDatabase database, E2ERoute route) {
         JdbcDatabaseContainer<?> container = database.newContainer();
+        route.prepare(container);
         container.start();
         createSchema(database, container);
         E2ELayout layout = E2ELayout.create();
-        writeWorkspace(layout, database, container);
+        writeWorkspace(layout, database, container, route);
         layout.dbeaver().write();
         return new E2ESupport(container, McpServer.start(layout));
     }
@@ -96,7 +101,7 @@ public final class E2ESupport implements AutoCloseable {
         }
     }
 
-    private static void writeWorkspace(E2ELayout layout, E2EDatabase database, JdbcDatabaseContainer<?> container) {
+    private static void writeWorkspace(E2ELayout layout, E2EDatabase database, JdbcDatabaseContainer<?> container, E2ERoute route) {
         DbeaverWorkspaceFixture workspace = layout.workspace();
         ConnectionFixture connection = workspace.project("General").connection("e2e-1")
                 .name(CONNECTION_NAME)
@@ -105,6 +110,7 @@ public final class E2ESupport implements AutoCloseable {
                 .user(container.getUsername())
                 .password(container.getPassword());
         database.describe(connection, container);
+        route.route(connection, database);
         workspace.write();
     }
 }

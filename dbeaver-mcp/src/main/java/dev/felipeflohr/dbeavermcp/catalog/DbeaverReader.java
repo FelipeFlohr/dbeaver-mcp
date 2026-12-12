@@ -13,7 +13,6 @@ import dev.felipeflohr.dbeaverconfig.data.config.DBeaverDataSourceConfig;
 import dev.felipeflohr.dbeaverconfig.data.config.DBeaverWorkspaceConfig;
 import dev.felipeflohr.dbeaverconfig.data.datasource.DBeaverConnection;
 import dev.felipeflohr.dbeaverconfig.data.datasource.DBeaverConnectionConfiguration;
-import dev.felipeflohr.dbeaverconfig.data.datasource.DBeaverConnectionConfigurationHandlers;
 import dev.felipeflohr.dbeaverconfig.data.workspace.DBeaverProject;
 import dev.felipeflohr.dbeaverconfig.exception.DBeaverConfigException;
 import dev.felipeflohr.dbeaverconfig.exception.DBeaverDataDirectoryUnavailableException;
@@ -126,7 +125,7 @@ public class DbeaverReader {
                 withoutNullValues(configuration.getProperties()),
                 withoutNullValues(configuration.getProviderProperties()),
                 credentials(connection, secret),
-                ssh(configuration.getHandlers())
+                SshSettingsReader.read(configuration.getHandlers(), secret == null ? null : secret.getSshTunnel())
         );
     }
 
@@ -142,12 +141,6 @@ public class DbeaverReader {
                 Objects.requireNonNullElse(stored.getUser(), ""),
                 Objects.requireNonNullElse(stored.getPassword(), "")
         ));
-    }
-
-    private static Optional<SshSettings> ssh(@Nullable DBeaverConnectionConfigurationHandlers handlers) {
-        return Optional.ofNullable(handlers)
-                .map(DBeaverConnectionConfigurationHandlers::getSshTunnel)
-                .map(tunnel -> new SshSettings(tunnel.isEnabled(), tunnel));
     }
 
     private static Map<String, String> withoutNullValues(@Nullable Map<String, String> values) {

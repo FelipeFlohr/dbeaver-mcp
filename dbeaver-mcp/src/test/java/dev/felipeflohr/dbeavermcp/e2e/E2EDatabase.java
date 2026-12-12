@@ -14,6 +14,8 @@ public interface E2EDatabase {
 
     String driver();
 
+    int internalPort();
+
     void describe(ConnectionFixture connection, JdbcDatabaseContainer<?> container);
 
     String createItemsTable();

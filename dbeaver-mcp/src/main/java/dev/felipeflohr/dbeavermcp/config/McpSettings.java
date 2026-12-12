@@ -15,6 +15,8 @@ public interface McpSettings {
 
     Query query();
 
+    Ssh ssh();
+
     interface Dbeaver {
 
         Optional<Path> workspaceDir();
@@ -39,5 +41,11 @@ public interface McpSettings {
 
         @WithDefault("50")
         int maxStatements();
+    }
+
+    interface Ssh {
+
+        @WithDefault("15")
+        int connectTimeoutSeconds();
     }
 }

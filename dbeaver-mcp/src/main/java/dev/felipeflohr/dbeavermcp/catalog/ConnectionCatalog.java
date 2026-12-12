@@ -13,7 +13,10 @@ import dev.felipeflohr.dbeavermcp.driver.DriverCatalog;
 import dev.felipeflohr.dbeavermcp.driver.DriverNotFoundException;
 import dev.felipeflohr.dbeavermcp.driver.DriverResolver;
 import dev.felipeflohr.dbeavermcp.driver.ResolvedDriver;
+import dev.felipeflohr.dbeavermcp.ssh.SshAgents;
 import dev.felipeflohr.dbeavermcp.url.ConnectionUrls;
+import dev.felipeflohr.dbeavermcp.url.HostAndPort;
+import dev.felipeflohr.dbeavermcp.url.TunnelUrl;
 import dev.felipeflohr.dbeavermcp.url.UnresolvedUrlException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -25,9 +28,9 @@ import java.util.Optional;
 @ApplicationScoped
 public class ConnectionCatalog {
 
-    private static final String SSH_NOT_SUPPORTED = "connections through an SSH tunnel are not supported yet";
     private static final String CREDENTIALS_NOT_SAVED = "the password is not saved in DBeaver; enable Save password in the connection settings";
     private static final String UNEXPECTED_ERROR = "unexpected failure while resolving the connection: ";
+    private static final HostAndPort TUNNEL_PROBE = new HostAndPort("127.0.0.1", 0);
 
     private final DbeaverReader reader;
     private final DatabaseFolders folders;
@@ -35,6 +38,7 @@ public class ConnectionCatalog {
     private final DriverResolver driverResolver;
     private final DialectResolver dialectResolver;
     private final ConnectionUrls urls;
+    private final SshAgents agents;
 
     @Inject
     public ConnectionCatalog(
@@ -43,7 +47,8 @@ public class ConnectionCatalog {
             DriverCatalog driverCatalog,
             DriverResolver driverResolver,
             DialectResolver dialectResolver,
-            ConnectionUrls urls
+            ConnectionUrls urls,
+            SshAgents agents
     ) {
         this.reader = reader;
         this.folders = folders;
@@ -51,6 +56,7 @@ public class ConnectionCatalog {
         this.driverResolver = driverResolver;
         this.dialectResolver = dialectResolver;
         this.urls = urls;
+        this.agents = agents;
     }
 
     public List<ResolvedConnection> list() {
@@ -69,9 +75,17 @@ public class ConnectionCatalog {
         return new ResolvedConnection(entry, displayName, availability(entry, driverCatalog.drivers()));
     }
 
+    private SshRoute sshRoute(CatalogEntry entry, DBeaverDrivers drivers, ResolvedDialect dialect) throws UnresolvedUrlException {
+        HostAndPort databaseAddress = urls.databaseAddress(entry, drivers);
+        TunnelUrl tunnelUrl = local -> urls.resolve(entry, drivers, Optional.of(local), dialect.tunnelUrlHook());
+        tunnelUrl.through(TUNNEL_PROBE);
+        return new SshRoute(entry.ssh().orElseThrow(), databaseAddress, tunnelUrl);
+    }
+
     private Availability availability(CatalogEntry entry, DBeaverDrivers drivers) {
-        if (entry.sshEnabled()) {
-            return new Unavailable(UnavailableReason.SSH_NOT_SUPPORTED, SSH_NOT_SUPPORTED);
+        Optional<Unavailable> sshProblem = entry.ssh().flatMap(settings -> SshReadiness.check(settings, agents));
+        if (sshProblem.isPresent()) {
+            return sshProblem.get();
         }
         Optional<Credentials> credentials = entry.credentials();
         if (credentials.isEmpty()) {
@@ -81,7 +95,9 @@ public class ConnectionCatalog {
             Optional<DatabaseFolder> folder = folders.find(entry.provider(), entry.driver());
             ResolvedDriver driver = driverResolver.resolve(entry, folder);
             ResolvedDialect dialect = dialectResolver.resolve(entry, folder, driver);
-            return new Available(driver, dialect, urls.resolve(entry, drivers), credentials.get());
+            String url = urls.resolve(entry, drivers);
+            Optional<SshRoute> route = entry.sshEnabled() ? Optional.of(sshRoute(entry, drivers, dialect)) : Optional.empty();
+            return new Available(driver, dialect, url, credentials.get(), route);
         } catch (DriverNotFoundException e) {
             return new Unavailable(UnavailableReason.DRIVER_NOT_FOUND, e.getMessage());
         } catch (NoDialectException e) {

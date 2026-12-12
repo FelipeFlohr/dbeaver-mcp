@@ -16,6 +16,7 @@ import dev.felipeflohr.dbeavermcp.catalog.ResolvedConnection;
         "driver",
         "url",
         "ssh",
+        "sshHops",
         "available",
         "dialect",
         "driverSource",
@@ -30,6 +31,7 @@ public record ConnectionListing(
         String driver,
         String url,
         boolean ssh,
+        Integer sshHops,
         boolean available,
         String dialect,
         String driverSource,
@@ -42,12 +44,16 @@ public record ConnectionListing(
         return switch (connection.availability()) {
             case Available available -> new ConnectionListing(
                     connection.displayName(), entry.project(), entry.name(), entry.provider(), entry.driver(), available.url(),
-                    entry.sshEnabled(), true, available.dialect().source().name(), available.driver().source().name(), null, null
+                    entry.sshEnabled(), sshHops(entry), true, available.dialect().source().name(), available.driver().source().name(), null, null
             );
             case Unavailable unavailable -> new ConnectionListing(
                     connection.displayName(), entry.project(), entry.name(), entry.provider(), entry.driver(), entry.url(),
-                    entry.sshEnabled(), false, null, null, unavailable.reason().name(), unavailable.detail()
+                    entry.sshEnabled(), sshHops(entry), false, null, null, unavailable.reason().name(), unavailable.detail()
             );
         };
+    }
+
+    private static Integer sshHops(CatalogEntry entry) {
+        return entry.ssh().map(settings -> settings.hops().size()).orElse(null);
     }
 }

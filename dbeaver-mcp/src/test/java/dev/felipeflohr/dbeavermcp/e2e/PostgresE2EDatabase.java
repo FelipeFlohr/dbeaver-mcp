@@ -29,6 +29,11 @@ public record PostgresE2EDatabase(
     }
 
     @Override
+    public int internalPort() {
+        return 5432;
+    }
+
+    @Override
     public void describe(ConnectionFixture connection, JdbcDatabaseContainer<?> container) {
         connection.host(container.getHost())
                 .port(String.valueOf(container.getFirstMappedPort()))

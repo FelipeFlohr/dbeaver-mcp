@@ -1,6 +1,7 @@
 package dev.felipeflohr.dbeavermcp.testsupport;
 
 import dev.felipeflohr.dbeaverconfig.data.config.DBeaverCipherConfig;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.json.JsonMapper;
 
 import javax.crypto.Cipher;
@@ -119,6 +120,11 @@ public final class DbeaverWorkspaceFixture {
         private boolean savePassword = true;
         private String user;
         private String password;
+        private final Map<String, Object> sshProperties = new LinkedHashMap<>();
+        private final Map<String, Object> sshCredentials = new LinkedHashMap<>();
+        private boolean sshEnabled = true;
+        private boolean sshSavePassword = true;
+        private int jumpServers;
 
         private ConnectionFixture(ProjectFixture project, String id) {
             this.project = project;
@@ -171,12 +177,54 @@ public final class DbeaverWorkspaceFixture {
             return this;
         }
 
-        public ConnectionFixture sshTunnel(boolean enabled) {
-            configuration.put("handlers", Map.of("ssh_tunnel", Map.of(
-                    "enabled", enabled,
-                    "save-password", true,
-                    "properties", Map.of("host", "bastion", "port", "22", "authType", "PASSWORD")
-            )));
+        public ConnectionFixture ssh(String host, int port, String authType) {
+            sshProperties.put("host", host);
+            sshProperties.put("port", port);
+            sshProperties.put("authType", authType);
+            sshProperties.put("implementation", "sshj");
+            return this;
+        }
+
+        public ConnectionFixture sshEnabled(boolean value) {
+            sshEnabled = value;
+            return this;
+        }
+
+        public ConnectionFixture sshSavePassword(boolean value) {
+            sshSavePassword = value;
+            return this;
+        }
+
+        public ConnectionFixture sshUser(String value) {
+            sshCredentials.put("user", value);
+            return this;
+        }
+
+        public ConnectionFixture sshPassword(String value) {
+            sshCredentials.put("password", value);
+            return this;
+        }
+
+        public ConnectionFixture sshKey(String keyPath) {
+            sshProperties.put("keyPath", keyPath);
+            return this;
+        }
+
+        public ConnectionFixture jump(String host, int port, String user, String authType, @Nullable String keyPath, @Nullable String secret) {
+            int index = jumpServers++;
+            String prefix = "jumpServer" + index + ".";
+            sshProperties.put("jumpServer.count", jumpServers);
+            sshProperties.put(prefix + "enabled", true);
+            sshProperties.put(prefix + "host", host);
+            sshProperties.put(prefix + "port", port);
+            sshProperties.put(prefix + "name", user);
+            sshProperties.put(prefix + "authType", authType);
+            if (keyPath != null) {
+                sshProperties.put(prefix + "keyPath", keyPath);
+            }
+            if (secret != null) {
+                sshCredentials.put(prefix + "password", secret);
+            }
             return this;
         }
 
@@ -208,6 +256,14 @@ public final class DbeaverWorkspaceFixture {
             Map<String, Object> fullConfiguration = new LinkedHashMap<>(configuration);
             fullConfiguration.putIfAbsent("configurationType", configuration.containsKey("url") ? "URL" : "MANUAL");
             fullConfiguration.put("properties", properties);
+            if (!sshProperties.isEmpty()) {
+                fullConfiguration.put("handlers", Map.of("ssh_tunnel", Map.of(
+                        "type", "TUNNEL",
+                        "enabled", sshEnabled,
+                        "save-password", sshSavePassword,
+                        "properties", sshProperties
+                )));
+            }
             Map<String, Object> dataSource = new LinkedHashMap<>();
             dataSource.put("provider", provider);
             dataSource.put("driver", driver);
@@ -225,7 +281,23 @@ public final class DbeaverWorkspaceFixture {
             if (password != null && savePassword) {
                 secret.put("password", password);
             }
-            return secret.isEmpty() ? Optional.empty() : Optional.of(Map.of("#connection", secret));
+            Map<String, Object> stored = new LinkedHashMap<>();
+            if (!secret.isEmpty()) {
+                stored.put("#connection", secret);
+            }
+            if (!sshCredentials.isEmpty()) {
+                stored.put("network/ssh_tunnel", sshSecrets());
+            }
+            return stored.isEmpty() ? Optional.empty() : Optional.of(stored);
+        }
+
+        private Map<String, Object> sshSecrets() {
+            if (sshSavePassword) {
+                return sshCredentials;
+            }
+            Map<String, Object> userOnly = new LinkedHashMap<>(sshCredentials);
+            userOnly.keySet().removeIf(key -> key.endsWith("password"));
+            return userOnly;
         }
     }
 }

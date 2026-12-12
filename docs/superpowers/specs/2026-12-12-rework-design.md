@@ -285,6 +285,12 @@ dbeaver-mcp/
 - **URL with tunnel** **(design choice)**: the MCP rebuilds the JDBC URL pointing to the tunnel's local port from the connection's `host`/`port`/`database` fields and the driver's URL template in DBeaver (`sampleUrl` of `drivers.xml`/`plugin.xml`), as DBeaver itself does. Connections configured with a manual URL use host/port substitution in the URL. The scripts' base class has an overridable method for formats that neither approach covers. The current function (`JdbcUrlUtils`, a single regex) is not suitable: it fails on Oracle `@host:port:SID` and Firebird `host/port:path`.
 - **(to verify)** Which key formats the SSH library accepts (OpenSSH, PEM, PuTTY `.ppk`) and how the SSH agent works on Windows (OpenSSH agent via named pipe, Pageant). The choice of library (the current one uses `com.github.mwiede:jsch`; Apache MINA SSHD is the alternative) is left to the builder, based on this verification.
 - A tunnel failure affects only that connection and comes back as an error in the query.
+- **SSH library (decided by proof, Plan 4 Task 1)**: `com.github.mwiede:jsch` 2.28.9. Against a test sshd with a Postgres behind it, the same `SELECT 1` through a local forward was run with both libraries:
+  - JSch passed password, ed25519 without passphrase, RSA in the new OpenSSH format with passphrase (bcrypt KDF) and RSA in traditional PEM with passphrase, with no dependency besides its own jar (about 300 KB). It rejects PuTTY `.ppk` v3 with passphrase (`kdf Argon2id is not available`) unless BouncyCastle is on the classpath.
+  - Apache MINA SSHD 2.20.1 (`sshd-core`) failed ed25519 (it needs an EdDSA provider) and `.ppk` (it needs `sshd-putty`).
+  - Agent: JSch reaches `SSH_AUTH_SOCK` through the JDK's Unix domain sockets (Java 16+), the Windows OpenSSH agent pipe can be opened as a file without native code, and Pageant needs JNA. MINA's agent support needs the native Apache Portable Runtime.
+  - Jump servers: MINA has `ProxyJump`; with JSch each hop is a session opened through a local forward of the previous one, which is a few lines of code.
+  - BouncyCastle is not added (about 8 MB): `.ppk` v3 keys are reported as an unsupported key format with the `puttygen` conversion command.
 
 ## 12. Tests
 

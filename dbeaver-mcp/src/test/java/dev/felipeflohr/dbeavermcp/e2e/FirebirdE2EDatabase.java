@@ -41,6 +41,11 @@ public record FirebirdE2EDatabase(
     }
 
     @Override
+    public int internalPort() {
+        return 3050;
+    }
+
+    @Override
     public void describe(ConnectionFixture connection, JdbcDatabaseContainer<?> container) {
         URI url = URI.create(container.getJdbcUrl().substring(JDBC_PREFIX.length()));
         connection.host(container.getHost())

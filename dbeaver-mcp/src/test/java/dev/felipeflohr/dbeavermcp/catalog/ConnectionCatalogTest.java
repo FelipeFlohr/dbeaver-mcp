@@ -9,9 +9,13 @@ import dev.felipeflohr.dbeavermcp.dialect.DialectSource;
 import dev.felipeflohr.dbeavermcp.driver.DriverCatalog;
 import dev.felipeflohr.dbeavermcp.driver.DriverResolver;
 import dev.felipeflohr.dbeavermcp.driver.DriverSource;
+import dev.felipeflohr.dbeavermcp.ssh.SshAgents;
 import dev.felipeflohr.dbeavermcp.testsupport.DbeaverDriversFixture;
 import dev.felipeflohr.dbeavermcp.testsupport.DbeaverWorkspaceFixture;
+import dev.felipeflohr.dbeavermcp.testsupport.DbeaverWorkspaceFixture.ConnectionFixture;
+import dev.felipeflohr.dbeavermcp.testsupport.FakeAgents;
 import dev.felipeflohr.dbeavermcp.testsupport.FakeDriverSources;
+import dev.felipeflohr.dbeavermcp.testsupport.SshKeyFiles;
 import dev.felipeflohr.dbeavermcp.testsupport.TestJars;
 import dev.felipeflohr.dbeavermcp.url.ConnectionUrls;
 import org.junit.jupiter.api.AfterEach;
@@ -44,6 +48,7 @@ class ConnectionCatalogTest {
     private Path root;
 
     private DbeaverWorkspaceFixture workspace;
+    private SshAgents agents = FakeAgents.running();
     private DbeaverDriversFixture dbeaver;
     private Path installDir;
     private DriverResolver driverResolver;
@@ -77,15 +82,83 @@ class ConnectionCatalogTest {
     }
 
     @Test
-    void sshConnectionIsUnavailableUntilTunnelsAreSupported() {
-        workspace.project("General").connection("pg").host("db").database("app").user("reader").password("pw").sshTunnel(true);
+    void passwordTunnelIsAvailable() {
+        sshConnection().ssh("bastion", 22, "PASSWORD").sshUser("tunnel").sshPassword("tunnel-secret");
 
-        assertUnavailable(UnavailableReason.SSH_NOT_SUPPORTED, "SSH");
+        assertThat(onlyConnection().availability()).isInstanceOf(Available.class);
+    }
+
+    @Test
+    void passwordNotSavedIsUnavailable() {
+        sshConnection().ssh("bastion", 22, "PASSWORD").sshUser("tunnel").sshPassword("tunnel-secret").sshSavePassword(false);
+
+        assertUnavailable(UnavailableReason.SSH_CREDENTIALS_NOT_SAVED, "tunnel@bastion:22");
+    }
+
+    @Test
+    void jumpServerPasswordNotSavedIsUnavailable() {
+        sshConnection().ssh("inner", 22, "PUBLIC_KEY").sshKey(SshKeyFiles.plainKey(root.resolve("inner")).toString()).sshUser("tunnel")
+                .jump("bastion", 22, "jumper", "PASSWORD", null, null);
+
+        assertUnavailable(UnavailableReason.SSH_CREDENTIALS_NOT_SAVED, "jumper@bastion:22");
+    }
+
+    @Test
+    void keyWithoutPassphraseIsAvailable() {
+        sshConnection().ssh("bastion", 22, "PUBLIC_KEY").sshKey(SshKeyFiles.plainKey(root.resolve("id_plain")).toString()).sshUser("tunnel");
+
+        assertThat(onlyConnection().availability()).isInstanceOf(Available.class);
+    }
+
+    @Test
+    void encryptedKeyWithSavedPassphraseIsAvailable() {
+        Path key = SshKeyFiles.encryptedKey(root.resolve("id_protected"), "key-passphrase");
+        sshConnection().ssh("bastion", 22, "PUBLIC_KEY").sshKey(key.toString()).sshUser("tunnel").sshPassword("key-passphrase");
+
+        assertThat(onlyConnection().availability()).isInstanceOf(Available.class);
+    }
+
+    @Test
+    void encryptedKeyWithoutSavedPassphraseIsUnavailable() {
+        Path key = SshKeyFiles.encryptedKey(root.resolve("id_protected"), "key-passphrase");
+        sshConnection().ssh("bastion", 22, "PUBLIC_KEY").sshKey(key.toString()).sshUser("tunnel");
+
+        assertUnavailable(UnavailableReason.SSH_CREDENTIALS_NOT_SAVED, "passphrase");
+    }
+
+    @Test
+    void missingKeyFileIsUnavailable() {
+        Path missing = root.resolve("missing_key");
+        sshConnection().ssh("bastion", 22, "PUBLIC_KEY").sshKey(missing.toString()).sshUser("tunnel");
+
+        assertUnavailable(UnavailableReason.SSH_KEY_NOT_FOUND, missing.toString());
+    }
+
+    @Test
+    void keyAuthWithoutAKeyFileIsUnavailable() {
+        sshConnection().ssh("bastion", 22, "PUBLIC_KEY").sshUser("tunnel");
+
+        assertUnavailable(UnavailableReason.SSH_KEY_NOT_FOUND, "tunnel@bastion:22");
+    }
+
+    @Test
+    void agentNeedsNoSecrets() {
+        sshConnection().ssh("bastion", 22, "AGENT").sshUser("tunnel");
+
+        assertThat(onlyConnection().availability()).isInstanceOf(Available.class);
+    }
+
+    @Test
+    void agentWithoutRunningAgentIsUnavailable() {
+        agents = FakeAgents.none();
+        sshConnection().ssh("bastion", 22, "AGENT").sshUser("tunnel");
+
+        assertUnavailable(UnavailableReason.SSH_AGENT_NOT_FOUND, "tunnel@bastion:22");
     }
 
     @Test
     void disabledSshTunnelDoesNotMakeTheConnectionUnavailable() {
-        workspace.project("General").connection("pg").host("db").database("app").user("reader").password("pw").sshTunnel(false);
+        sshConnection().ssh("bastion", 22, "PASSWORD").sshEnabled(false);
 
         assertThat(onlyConnection().availability()).isInstanceOf(Available.class);
     }
@@ -128,6 +201,45 @@ class ConnectionCatalogTest {
         workspace.project("General").connection("mysql").provider("mysql").driver("mysql8").url("jdbc:mysql://db/shop").user("u").password("p");
 
         assertUnavailable(UnavailableReason.SCRIPT_ERROR, "dialect.groovy");
+    }
+
+    @Test
+    void sshConnectionWhoseUrlCannotUseTheTunnelIsUnresolved() throws IOException {
+        downloadedTrapDriver();
+        script("mysql", MINIMAL_SCRIPT);
+        workspace.project("General").connection("mysql").provider("mysql").driver("mysql8").host("db").port("3306")
+                .url("jdbc:mysql:loadbalance://primary,replica/shop").user("u").password("p")
+                .ssh("bastion", 22, "AGENT").sshUser("tunnel");
+
+        assertUnavailable(UnavailableReason.URL_UNRESOLVED, "SSH tunnel");
+    }
+
+    @Test
+    void scriptHookRoutesAnUnusualUrlThroughTheTunnel() throws IOException {
+        downloadedTrapDriver();
+        script("mysql", """
+                import dev.felipeflohr.dbeavermcp.dialect.GenericDialectScript
+
+                class Routed extends GenericDialectScript {
+                    Optional<String> tunnelUrl(String originalUrl, String localHost, int localPort) {
+                        Optional.of("jdbc:mysql://" + localHost + ":" + localPort + "/shop")
+                    }
+                }
+                new Routed()
+                """);
+        workspace.project("General").connection("mysql").provider("mysql").driver("mysql8").host("db").port("3306")
+                .url("jdbc:mysql:loadbalance://primary,replica/shop").user("u").password("p")
+                .ssh("bastion", 22, "AGENT").sshUser("tunnel");
+
+        assertThat(onlyConnection().availability()).isInstanceOf(Available.class);
+    }
+
+    @Test
+    void sshConnectionWithoutHostIsUnresolved() {
+        workspace.project("General").connection("pg").url("jdbc:postgresql://db/app").user("reader").password("pw")
+                .ssh("bastion", 22, "AGENT").sshUser("tunnel");
+
+        assertUnavailable(UnavailableReason.URL_UNRESOLVED, "no host and port");
     }
 
     @Test
@@ -205,6 +317,10 @@ class ConnectionCatalogTest {
         assertThat(legacy.detail()).contains("access denied");
     }
 
+    private ConnectionFixture sshConnection() {
+        return workspace.project("General").connection("pg").host("db").database("app").user("reader").password("pw");
+    }
+
     private ConnectionCatalog catalog() {
         return catalog(new DatabaseFolders(Optional.of(installDir)));
     }
@@ -220,7 +336,8 @@ class ConnectionCatalogTest {
                 driverCatalog,
                 driverResolver,
                 new DialectResolver(),
-                new ConnectionUrls()
+                new ConnectionUrls(),
+                agents
         );
     }
 
