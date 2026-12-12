@@ -190,11 +190,11 @@ The `Dialect` interface of `dbpeek-api` becomes a public API for third parties. 
 
 ### 7.1 Read-only properties of the official drivers
 
-Research done on 2026-12-12 in each driver's documentation. The final values and the real effect of each one must be confirmed in `dbpeek`'s contract tests against real databases **(to verify)**.
+Confirmed on 2026-12-12 by `dbpeek`'s contract tests (`forcedPropertiesKeepTheDatabaseReadOnlyWhenJdbcReadOnlyIsUndone`) against every version of the matrix **(decided, by the tests)**.
 
-- **PostgreSQL (pgjdbc):** `readOnly=true` (connection in read-only mode) and `readOnlyMode=always`. According to the pgjdbc documentation, with `always` the driver puts the session in `READ ONLY` when autocommit is on and sends `BEGIN READ ONLY` when it is off; the default (`transaction`) only acts with autocommit off, and `ignore` disables the effect. Also evaluate the `options` property with `-c default_transaction_read_only=on`, which turns on read-only on the server from the start of the session (bypassable by `SET`, which the lexical guard already blocks).
-- **Firebird (Jaybird):** `setReadOnly(true)` already generates a transaction with `isc_tpb_read`. In addition, Jaybird lets you override, through a connection property, the mapping of each isolation level (`TRANSACTION_READ_COMMITTED`, `TRANSACTION_REPEATABLE_READ`, `TRANSACTION_SERIALIZABLE`) to a TPB; changing `write` to `read` in these three makes every transaction of the connection read-only in the engine itself, even if something turns off `setReadOnly`. Does not cover `GEN_ID`, which is not transactional.
-- **Oracle (ojdbc):** no property found. `setReadOnly(true)` stopped generating a read-only transaction as of the 12c driver (before, in 9i/10g, it did). The only mechanism remains `SET TRANSACTION READ ONLY`, which `dbpeek`'s dialect already emits. Oracle gains nothing from this hook.
+- **PostgreSQL (pgjdbc):** `readOnly=true` and `options=-c default_transaction_read_only=on`. The second turns on read-only on the server from the start of the session; a write still fails after `setReadOnly(false)` and `setAutoCommit(true)` on PostgreSQL 15 and on the latest. `readOnlyMode=always` was **discarded**: with autocommit on, pgjdbc answers `setReadOnly(false)` with `SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE`, which undoes `default_transaction_read_only`. A `SET` from the query is blocked by the guards.
+- **Firebird (Jaybird):** **no forced property (discarded after the test)**. Mapping the isolation levels to TPBs with `isc_tpb_read` does not survive `setReadOnly(false)`: Jaybird switches the TPB to write, and the write went through on Firebird 2.5 and on the latest. Read-only stays with `setReadOnly(true)`, which already generates a transaction with `isc_tpb_read`, plus the guards. `GEN_ID` and `NEXT VALUE FOR` are rejected by the syntax guard.
+- **Oracle (ojdbc):** no read-only property exists. `setReadOnly(true)` stopped generating a read-only transaction as of the 12c driver; the dialect emits `SET TRANSACTION READ ONLY`. The dialect forces `oracle.net.disableOob=true` for another reason: Oracle 11g cancels a running statement with TCP out-of-band data, which Docker's port forwarding and SSH tunnels drop, so the query timeout never fired; with in-band breaks the cancellation works on 11g and on the latest. `seq.NEXTVAL` advances the sequence even inside a read-only transaction, so the syntax guard rejects that pseudo-column.
 
 ## 8. MCP tools
 
@@ -362,5 +362,5 @@ Databases and SSH servers in containers on a shared Docker network, with the dat
 2. Groovy + Quarkus classloader (section 13).
 3. SSH: key formats and agent on Windows (section 11).
 4. Detection of the DBeaver installation folder per system (section 5.4).
-5. Real effect of the Postgres and Firebird read-only properties, in the contract tests (section 7.1).
-6. Bundled driver version covering Oracle 11g and the latest, and Firebird 2.5 and the latest (section 12.1).
+5. ~~Real effect of the Postgres and Firebird read-only properties, in the contract tests (section 7.1).~~ Done: see section 7.1.
+6. ~~Bundled driver version covering Oracle 11g and the latest, and Firebird 2.5 and the latest (section 12.1).~~ Done: ojdbc11 23.9 covers Oracle 11g XE and Oracle Free (latest); Jaybird 5.0.4 covers Firebird 2.5 and 5.0 (Jaybird 5 does not honor `setQueryTimeout` on 2.5, so `dbpeek` cancels the statement itself).
