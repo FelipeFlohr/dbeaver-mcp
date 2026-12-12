@@ -34,6 +34,7 @@ public final class FakeJdbc implements Driver {
     private volatile boolean newConnectionsBroken;
     private volatile RuntimeException connectFailure;
     private volatile boolean refusingConnections;
+    private final List<String> connectedUrls = new CopyOnWriteArrayList<>();
 
     public FakeJdbc answer(String sql, List<String> columns, List<List<Object>> rows) {
         answers.put(sql, new Answer(columns, rows));
@@ -72,6 +73,10 @@ public final class FakeJdbc implements Driver {
         return connectAttempts.get();
     }
 
+    public List<String> connectedUrls() {
+        return List.copyOf(connectedUrls);
+    }
+
     public int connectionsOpened() {
         return connections.size();
     }
@@ -86,6 +91,7 @@ public final class FakeJdbc implements Driver {
             return null;
         }
         connectAttempts.incrementAndGet();
+        connectedUrls.add(url);
         if (connectFailure != null) {
             throw connectFailure;
         }

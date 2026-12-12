@@ -3,6 +3,14 @@ package dev.felipeflohr.dbeavermcp.query;
 import dev.felipeflohr.dbeavermcp.catalog.Availability.Available;
 import dev.felipeflohr.dbeavermcp.catalog.CatalogEntry;
 import dev.felipeflohr.dbeavermcp.catalog.ResolvedConnection;
+import dev.felipeflohr.dbeavermcp.catalog.SshRoute;
+import dev.felipeflohr.dbeavermcp.catalog.SshSettings;
+import dev.felipeflohr.dbeavermcp.ssh.SshTunnel;
+import dev.felipeflohr.dbeavermcp.ssh.SshTunnelException;
+import dev.felipeflohr.dbeavermcp.ssh.SshTunnels;
+import dev.felipeflohr.dbeavermcp.url.HostAndPort;
+import dev.felipeflohr.dbeavermcp.url.TunnelUrl;
+import dev.felipeflohr.dbeavermcp.url.UnresolvedUrlException;
 import dev.felipeflohr.dbpeek.DbPeek;
 import dev.felipeflohr.dbpeek.api.ConnectionException;
 import dev.felipeflohr.dbpeek.api.ConnectionSpec;
@@ -13,10 +21,12 @@ import dev.felipeflohr.dbpeek.api.QueryResult;
 import dev.felipeflohr.dbpeek.api.ReadOnlyConnection;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 
 import java.sql.Driver;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
@@ -27,15 +37,21 @@ public class ConnectionPool implements AutoCloseable {
     private static final String CONNECTION_FAILURE_SQL_STATE_CLASS = "08";
 
     private final Map<PoolKey, PooledConnection> connections = new ConcurrentHashMap<>();
+    private final SshTunnels tunnels;
+
+    @Inject
+    public ConnectionPool(SshTunnels tunnels) {
+        this.tunnels = tunnels;
+    }
 
     public <T> T withConnection(ResolvedConnection connection, Function<ReadOnlyConnection, T> work) {
         if (!(connection.availability() instanceof Available available)) {
             throw new IllegalArgumentException("Connection " + connection.displayName() + " is not available");
         }
         CatalogEntry entry = connection.entry();
-        PooledConnection pooled = connections.computeIfAbsent(new PoolKey(entry.project(), entry.id()), key -> new PooledConnection());
+        PooledConnection pooled = connections.computeIfAbsent(new PoolKey(entry.project(), entry.id()), key -> new PooledConnection(tunnels));
         synchronized (pooled) {
-            pooled.configure(ConnectionConfiguration.of(entry, available), available.driver().driver());
+            pooled.configure(ConnectionConfiguration.of(entry, available), available.driver().driver(), available.sshRoute().map(SshRoute::tunnelUrl));
             return work.apply(new ReopeningConnection(pooled));
         }
     }
@@ -62,35 +78,64 @@ public class ConnectionPool implements AutoCloseable {
 
     private static final class PooledConnection {
 
+        private final SshTunnels tunnels;
         private ConnectionConfiguration configuration;
         private Driver driver;
+        private Optional<TunnelUrl> tunnelUrl = Optional.empty();
+        private SshTunnel tunnel;
         private ReadOnlyConnection connection;
 
-        private void configure(ConnectionConfiguration wanted, Driver currentDriver) {
+        private PooledConnection(SshTunnels tunnels) {
+            this.tunnels = tunnels;
+        }
+
+        private void configure(ConnectionConfiguration wanted, Driver currentDriver, Optional<TunnelUrl> currentTunnelUrl) {
             if (!wanted.equals(configuration)) {
                 closeQuietly();
                 configuration = wanted;
             }
             driver = currentDriver;
+            tunnelUrl = currentTunnelUrl;
         }
 
         private ReadOnlyConnection current() {
+            if (tunnel != null && !tunnel.isOpen()) {
+                LOG.info("Reopening the SSH tunnel, which was closed");
+                closeQuietly();
+            }
             if (connection == null) {
-                connection = DbPeek.open(configuration.spec(), configuration.dialect(), driver);
+                connection = DbPeek.open(configuration.spec(url()), configuration.dialect(), driver);
             }
             return connection;
         }
 
-        private void closeQuietly() {
-            if (connection == null) {
-                return;
+        private String url() {
+            if (configuration.ssh().isEmpty()) {
+                return configuration.url();
             }
+            HostAndPort database = configuration.databaseAddress().orElseThrow();
             try {
-                connection.close();
-            } catch (ConnectionException e) {
-                LOG.debugf("Closing a broken connection failed: %s", e.getMessage());
+                tunnel = tunnels.open(configuration.ssh().get(), database.host(), database.port());
+                return tunnelUrl.orElseThrow().through(tunnel.localEndpoint());
+            } catch (SshTunnelException | UnresolvedUrlException e) {
+                closeQuietly();
+                throw new ConnectionException(e.getMessage(), e);
             }
-            connection = null;
+        }
+
+        private void closeQuietly() {
+            if (connection != null) {
+                try {
+                    connection.close();
+                } catch (ConnectionException e) {
+                    LOG.debugf("Closing a broken connection failed: %s", e.getMessage());
+                }
+                connection = null;
+            }
+            if (tunnel != null) {
+                tunnel.close();
+                tunnel = null;
+            }
         }
     }
 
@@ -153,7 +198,9 @@ public class ConnectionPool implements AutoCloseable {
             Map<String, String> properties,
             String driverClassName,
             ClassLoader driverClassLoader,
-            Dialect dialect
+            Dialect dialect,
+            Optional<SshSettings> ssh,
+            Optional<HostAndPort> databaseAddress
     ) {
 
         private static ConnectionConfiguration of(CatalogEntry entry, Available available) {
@@ -164,13 +211,19 @@ public class ConnectionPool implements AutoCloseable {
                     entry.properties(),
                     available.driver().className(),
                     available.driver().classLoader(),
-                    available.dialect().dialect()
+                    available.dialect().dialect(),
+                    available.sshRoute().map(SshRoute::settings),
+                    available.sshRoute().map(SshRoute::databaseAddress)
             );
         }
 
         private ConnectionSpec spec() {
+            return spec(url);
+        }
+
+        private ConnectionSpec spec(String connectionUrl) {
             return ConnectionSpec.builder()
-                    .url(url)
+                    .url(connectionUrl)
                     .username(user)
                     .password(password)
                     .queryTimeout(ConnectionSpec.DEFAULT_QUERY_TIMEOUT)

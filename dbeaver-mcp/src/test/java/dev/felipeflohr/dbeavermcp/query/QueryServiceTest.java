@@ -6,6 +6,7 @@ import dev.felipeflohr.dbeavermcp.query.StatementResult.Failure;
 import dev.felipeflohr.dbeavermcp.query.StatementResult.Rows;
 import dev.felipeflohr.dbeavermcp.testsupport.FakeConnections;
 import dev.felipeflohr.dbeavermcp.testsupport.FakeJdbc;
+import dev.felipeflohr.dbeavermcp.testsupport.FakeTunnels;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +23,7 @@ class QueryServiceTest {
     private static final String MANY_NUMBERS = "SELECT n FROM many_numbers";
 
     private final FakeJdbc driver = new FakeJdbc().answerNumbers(NUMBERS, 3).answerNumbers(MANY_NUMBERS, 6000);
-    private final ConnectionPool pool = new ConnectionPool();
+    private final ConnectionPool pool = new ConnectionPool(new FakeTunnels());
     private final QueryService service = new QueryService(pool, TestQuerySettings.defaults());
     private final ResolvedConnection connection = FakeConnections.available(driver);
 

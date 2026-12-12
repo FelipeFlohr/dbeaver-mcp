@@ -16,6 +16,7 @@ import dev.felipeflohr.dbeavermcp.driver.ResolvedDriver;
 import dev.felipeflohr.dbeavermcp.ssh.SshAgents;
 import dev.felipeflohr.dbeavermcp.url.ConnectionUrls;
 import dev.felipeflohr.dbeavermcp.url.HostAndPort;
+import dev.felipeflohr.dbeavermcp.url.TunnelUrl;
 import dev.felipeflohr.dbeavermcp.url.UnresolvedUrlException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -74,9 +75,11 @@ public class ConnectionCatalog {
         return new ResolvedConnection(entry, displayName, availability(entry, driverCatalog.drivers()));
     }
 
-    private void checkTunnelRoute(CatalogEntry entry, DBeaverDrivers drivers, ResolvedDialect dialect) throws UnresolvedUrlException {
-        urls.databaseAddress(entry, drivers);
-        urls.resolve(entry, drivers, Optional.of(TUNNEL_PROBE), dialect.tunnelUrlHook());
+    private SshRoute sshRoute(CatalogEntry entry, DBeaverDrivers drivers, ResolvedDialect dialect) throws UnresolvedUrlException {
+        HostAndPort databaseAddress = urls.databaseAddress(entry, drivers);
+        TunnelUrl tunnelUrl = local -> urls.resolve(entry, drivers, Optional.of(local), dialect.tunnelUrlHook());
+        tunnelUrl.through(TUNNEL_PROBE);
+        return new SshRoute(entry.ssh().orElseThrow(), databaseAddress, tunnelUrl);
     }
 
     private Availability availability(CatalogEntry entry, DBeaverDrivers drivers) {
@@ -93,10 +96,8 @@ public class ConnectionCatalog {
             ResolvedDriver driver = driverResolver.resolve(entry, folder);
             ResolvedDialect dialect = dialectResolver.resolve(entry, folder, driver);
             String url = urls.resolve(entry, drivers);
-            if (entry.sshEnabled()) {
-                checkTunnelRoute(entry, drivers, dialect);
-            }
-            return new Available(driver, dialect, url, credentials.get());
+            Optional<SshRoute> route = entry.sshEnabled() ? Optional.of(sshRoute(entry, drivers, dialect)) : Optional.empty();
+            return new Available(driver, dialect, url, credentials.get(), route);
         } catch (DriverNotFoundException e) {
             return new Unavailable(UnavailableReason.DRIVER_NOT_FOUND, e.getMessage());
         } catch (NoDialectException e) {

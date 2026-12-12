@@ -8,7 +8,7 @@ public class SshTunnelException extends Exception {
     private final int hopIndex;
     private final String hopAddress;
 
-    SshTunnelException(Reason reason, int hopIndex, SshHop hop, String detail) {
+    public SshTunnelException(Reason reason, int hopIndex, SshHop hop, String detail) {
         super("SSH hop " + (hopIndex + 1) + " (" + hop.address() + "): " + detail);
         this.reason = reason;
         this.hopIndex = hopIndex;
