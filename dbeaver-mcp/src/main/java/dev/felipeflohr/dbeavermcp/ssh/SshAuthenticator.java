@@ -1,0 +1,65 @@
+package dev.felipeflohr.dbeavermcp.ssh;
+
+import com.jcraft.jsch.JSch;
+import com.jcraft.jsch.JSchException;
+import com.jcraft.jsch.KeyPair;
+import com.jcraft.jsch.Session;
+import dev.felipeflohr.dbeavermcp.catalog.SshAuth.Agent;
+import dev.felipeflohr.dbeavermcp.catalog.SshAuth.Key;
+import dev.felipeflohr.dbeavermcp.catalog.SshAuth.Password;
+import dev.felipeflohr.dbeavermcp.catalog.SshHop;
+import dev.felipeflohr.dbeavermcp.ssh.SshTunnelException.Reason;
+
+import java.nio.charset.StandardCharsets;
+
+final class SshAuthenticator {
+
+    private static final String PREFERRED_AUTHENTICATIONS = "PreferredAuthentications";
+
+    void addIdentities(JSch jsch, int index, SshHop hop) throws SshTunnelException {
+        switch (hop.auth()) {
+            case Key key -> addKey(jsch, index, hop, key);
+            case Agent agent -> throw new SshTunnelException(Reason.AUTHENTICATION, index, hop, "SSH agent authentication is not supported");
+            case Password password -> {
+            }
+        }
+    }
+
+    void configure(Session session, SshHop hop) {
+        switch (hop.auth()) {
+            case Password password -> {
+                String secret = password.password().orElse("");
+                session.setPassword(secret);
+                session.setUserInfo(new PasswordPrompts(secret));
+                session.setConfig(PREFERRED_AUTHENTICATIONS, "password,keyboard-interactive");
+            }
+            case Key key -> session.setConfig(PREFERRED_AUTHENTICATIONS, "publickey");
+            case Agent agent -> session.setConfig(PREFERRED_AUTHENTICATIONS, "publickey");
+        }
+    }
+
+    private static void addKey(JSch jsch, int index, SshHop hop, Key key) throws SshTunnelException {
+        if (key.keyPath() == null) {
+            throw new SshTunnelException(Reason.KEY, index, hop, "no private key file is configured");
+        }
+        byte[] passphrase = key.passphrase().map(value -> value.getBytes(StandardCharsets.UTF_8)).orElse(null);
+        try {
+            checkPassphrase(jsch, index, hop, key, passphrase);
+            jsch.addIdentity(key.keyPath().toString(), passphrase);
+        } catch (JSchException e) {
+            throw SshFailures.unreadableKey(index, hop, key.keyPath(), e);
+        }
+    }
+
+    private static void checkPassphrase(JSch jsch, int index, SshHop hop, Key key, byte[] passphrase) throws JSchException, SshTunnelException {
+        KeyPair keyPair = KeyPair.load(jsch, key.keyPath().toString());
+        try {
+            if (keyPair.isEncrypted() && (passphrase == null || !keyPair.decrypt(passphrase))) {
+                String problem = passphrase == null ? "is protected by a passphrase that is not saved" : "cannot be opened with the saved passphrase";
+                throw new SshTunnelException(Reason.KEY, index, hop, "the private key " + key.keyPath() + " " + problem);
+            }
+        } finally {
+            keyPair.dispose();
+        }
+    }
+}
