@@ -2,6 +2,7 @@ package dev.felipeflohr.dbeavermcp.e2e;
 
 import dev.felipeflohr.dbeavermcp.testsupport.DbeaverWorkspaceFixture;
 import dev.felipeflohr.dbeavermcp.testsupport.DbeaverWorkspaceFixture.ProjectFixture;
+import dev.felipeflohr.dbeavermcp.testsupport.TestDrivers;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -69,7 +70,7 @@ class CommunityDatabaseE2EIT {
     @Test
     void mysqlWithScriptAndJarInTheFolderIsQueryable() {
         E2ELayout layout = layoutWithMysqlBuiltIn();
-        layout.databaseFolder("mysql").withDriver(TestDrivers.mysql()).withScript("mysql");
+        layout.databaseFolder("mysql").withDriver(TestDrivers.mysql()).withExample("mysql");
 
         try (McpServer server = McpServer.start(layout)) {
             JsonNode connection = server.connection(MYSQL);
@@ -85,7 +86,7 @@ class CommunityDatabaseE2EIT {
     void mysqlWithScriptAndJarFromDbeaverIsQueryable() {
         E2ELayout layout = layoutWithConnections();
         layout.dbeaver().downloaded("mysql", "mysql8", TestDrivers.MYSQL_DRIVER_CLASS, List.of(TestDrivers.mysql())).write();
-        layout.databaseFolder("mysql").withScript("mysql");
+        layout.databaseFolder("mysql").withExample("mysql");
 
         try (McpServer server = McpServer.start(layout)) {
             JsonNode connection = server.connection(MYSQL);
@@ -99,7 +100,7 @@ class CommunityDatabaseE2EIT {
     @Test
     void mysqlScriptConvertsADriverSpecificType() {
         E2ELayout layout = layoutWithMysqlBuiltIn();
-        layout.databaseFolder("mysql").withDriver(TestDrivers.mysql()).withScript("mysql");
+        layout.databaseFolder("mysql").withDriver(TestDrivers.mysql()).withExample("mysql");
 
         try (McpServer server = McpServer.start(layout)) {
             assertThat(server.query(MYSQL, List.of("SELECT founded FROM e2e_years")).firstRowsJson()).isEqualTo("2024");
@@ -107,9 +108,21 @@ class CommunityDatabaseE2EIT {
     }
 
     @Test
+    void mysqlExampleClassifiesMissingTablesAndColumns() {
+        E2ELayout layout = layoutWithMysqlBuiltIn();
+        layout.databaseFolder("mysql").withDriver(TestDrivers.mysql()).withExample("mysql");
+
+        try (McpServer server = McpServer.start(layout)) {
+            ToolResult result = server.query(MYSQL, List.of("SELECT * FROM e2e_missing", "SELECT missing_column FROM e2e_items", "SELECT LOAD_FILE('/etc/passwd')"));
+
+            assertThat(List.of(result.errorKind(0), result.errorKind(1), result.errorKind(2))).containsExactly("UNKNOWN_IDENTIFIER", "UNKNOWN_IDENTIFIER", "REJECTED");
+        }
+    }
+
+    @Test
     void mysqlScriptForbiddenFunctionsAreRejected() {
         E2ELayout layout = layoutWithMysqlBuiltIn();
-        layout.databaseFolder("mysql").withDriver(TestDrivers.mysql()).withScript("mysql");
+        layout.databaseFolder("mysql").withDriver(TestDrivers.mysql()).withExample("mysql");
 
         try (McpServer server = McpServer.start(layout)) {
             assertThat(server.query(MYSQL, List.of("SELECT GET_LOCK('e2e', 1)")).errorKind(0)).isEqualTo("REJECTED");
@@ -161,7 +174,7 @@ class CommunityDatabaseE2EIT {
     @Test
     void databaseRestartBetweenCallsIsRecovered() throws SQLException {
         E2ELayout layout = layoutWithMysqlBuiltIn();
-        layout.databaseFolder("mysql").withDriver(TestDrivers.mysql()).withScript("mysql");
+        layout.databaseFolder("mysql").withDriver(TestDrivers.mysql()).withExample("mysql");
 
         try (McpServer server = McpServer.start(layout)) {
             assertThat(server.query(MYSQL, List.of(SELECT_ITEMS)).error()).isFalse();

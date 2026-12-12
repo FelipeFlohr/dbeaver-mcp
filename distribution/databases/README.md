@@ -18,4 +18,9 @@ The provider and driver ids are the ones DBeaver stores in `data-sources.json` (
 
 PostgreSQL, Oracle and Firebird work without anything here. Any other database needs a `dialect.groovy`.
 
-How to write one, with complete examples: `docs/dialects.md` in the DBeaver MCP repository.
+Ready-made scripts for MySQL and SQLite are in the `examples/` folder next to this one: copy
+`examples/databases/mysql/` to `databases/mysql/`, or `examples/databases/sqlite/` to
+`databases/generic/sqlite_jdbc/`.
+
+How to write your own: `docs/dialects.md` in the DBeaver MCP repository
+(https://github.com/FelipeFlohr/dbeaver-mcp/blob/master/docs/dialects.md).

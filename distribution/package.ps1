@@ -28,6 +28,7 @@ Copy-Item (Join-Path $PSScriptRoot 'bin\dbeaver-mcp'), (Join-Path $PSScriptRoot 
 & (Join-Path $PSScriptRoot 'jlink.ps1') -Output (Join-Path $tree 'runtime')
 Copy-Item (Join-Path $root 'dbeaver-mcp\target\quarkus-app\*') (Join-Path $tree 'app') -Recurse
 Copy-Item (Join-Path $PSScriptRoot 'databases\README.md') (Join-Path $tree 'databases')
+Copy-Item (Join-Path $root 'examples') (Join-Path $tree 'examples') -Recurse
 Copy-Item (Join-Path $root 'LICENSE'), (Join-Path $root 'README.md') $tree
 
 $zip = [System.IO.Compression.ZipFile]::Open($archive, [System.IO.Compression.ZipArchiveMode]::Create)

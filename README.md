@@ -65,6 +65,7 @@ The server reads scripts and drivers only from its own installation folder, neve
      runtime/               the bundled Java runtime
      app/                   the server
      databases/             scripts and drivers for other databases (empty at first)
+     examples/              ready-made scripts for MySQL and SQLite
    ```
 
 3. Configure your AI tool with the command in `bin/` (next section).
@@ -313,7 +314,8 @@ it is listed as `URL_UNRESOLVED`. SSH failures name the server that failed (`SSH
 Any database with a JDBC driver works with a `dialect.groovy` script in `databases/<provider>/` (or
 `databases/<provider>/<driver>/`) inside the installation folder. The script says what is read-only for that
 database: functions to forbid, driver settings to force, how to convert values. The driver jar can come from DBeaver or
-sit in the same folder. The guide, with complete MySQL and SQLite examples, is in [docs/dialects.md](docs/dialects.md).
+sit in the same folder. Ready-made MySQL and SQLite scripts come in the zip's `examples/` folder, and the guide is in
+[docs/dialects.md](docs/dialects.md).
 
 ## Migrating from version 1
 

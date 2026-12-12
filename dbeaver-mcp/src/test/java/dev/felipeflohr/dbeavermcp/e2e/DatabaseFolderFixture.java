@@ -1,5 +1,7 @@
 package dev.felipeflohr.dbeavermcp.e2e;
 
+import dev.felipeflohr.dbeavermcp.testsupport.Examples;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -15,6 +17,11 @@ public record DatabaseFolderFixture(
 
     public DatabaseFolderFixture withDriver(Path jar) {
         copy(jar, path.resolve(jar.getFileName()));
+        return this;
+    }
+
+    public DatabaseFolderFixture withExample(String database) {
+        copy(Examples.dialect(database), path.resolve(SCRIPT));
         return this;
     }
 

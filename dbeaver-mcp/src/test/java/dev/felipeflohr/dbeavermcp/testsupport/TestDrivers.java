@@ -1,4 +1,4 @@
-package dev.felipeflohr.dbeavermcp.e2e;
+package dev.felipeflohr.dbeavermcp.testsupport;
 
 import java.nio.file.Files;
 import java.nio.file.Path;

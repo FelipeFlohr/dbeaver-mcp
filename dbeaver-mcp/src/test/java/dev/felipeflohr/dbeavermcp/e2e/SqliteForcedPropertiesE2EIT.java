@@ -1,6 +1,7 @@
 package dev.felipeflohr.dbeavermcp.e2e;
 
 import dev.felipeflohr.dbeavermcp.testsupport.DbeaverWorkspaceFixture;
+import dev.felipeflohr.dbeavermcp.testsupport.TestDrivers;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
@@ -19,18 +20,19 @@ class SqliteForcedPropertiesE2EIT {
     private static final String CONNECTION = "local-file";
 
     @Test
-    void forcedOpenModeIsApplied() throws SQLException {
+    void exampleScriptForcesOpenModeAndClassifiesErrors() throws SQLException {
         E2ELayout layout = E2ELayout.create();
         String url = "jdbc:sqlite:" + createDatabase(layout.root().resolve("numbers.db"));
         DbeaverWorkspaceFixture workspace = layout.workspace();
         workspace.project("General").connection("sqlite-1").name(CONNECTION).provider("generic").driver("sqlite_jdbc").url(url);
         workspace.write();
         layout.dbeaver().builtIn("generic", "sqlite_jdbc", TestDrivers.SQLITE_DRIVER_CLASS).write();
-        layout.databaseFolder("generic/sqlite_jdbc").withDriver(TestDrivers.sqlite()).withScript("sqlite");
+        layout.databaseFolder("generic/sqlite_jdbc").withDriver(TestDrivers.sqlite()).withExample("sqlite");
 
         try (McpServer server = McpServer.start(layout)) {
             assertThat(server.connection(CONNECTION).path("dialect").asString()).isEqualTo("SCRIPT");
             assertThat(server.query(CONNECTION, List.of("SELECT n FROM numbers ORDER BY n")).firstRowsJson()).isEqualTo("1],[2],[3");
+            assertThat(server.query(CONNECTION, List.of("SELECT * FROM missing")).errorKind(0)).isEqualTo("UNKNOWN_IDENTIFIER");
         }
         assertThatThrownBy(() -> createTableWithTheForcedProperties(url)).isInstanceOf(SQLException.class);
     }

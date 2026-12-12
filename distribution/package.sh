@@ -22,6 +22,7 @@ chmod +x "$tree/bin/dbeaver-mcp"
 "$distribution/jlink.sh" "$tree/runtime"
 cp -R "$root/dbeaver-mcp/target/quarkus-app/." "$tree/app/"
 cp "$distribution/databases/README.md" "$tree/databases/"
+cp -R "$root/examples" "$tree/examples"
 cp "$root/LICENSE" "$root/README.md" "$tree/"
 
 (cd "$dist" && zip -qr "$archive" dbeaver-mcp)
