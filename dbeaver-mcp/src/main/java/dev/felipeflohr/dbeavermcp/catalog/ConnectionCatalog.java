@@ -25,7 +25,6 @@ import java.util.Optional;
 @ApplicationScoped
 public class ConnectionCatalog {
 
-    private static final String SSH_NOT_SUPPORTED = "connections through an SSH tunnel are not supported yet";
     private static final String CREDENTIALS_NOT_SAVED = "the password is not saved in DBeaver; enable Save password in the connection settings";
     private static final String UNEXPECTED_ERROR = "unexpected failure while resolving the connection: ";
 
@@ -70,8 +69,9 @@ public class ConnectionCatalog {
     }
 
     private Availability availability(CatalogEntry entry, DBeaverDrivers drivers) {
-        if (entry.sshEnabled()) {
-            return new Unavailable(UnavailableReason.SSH_NOT_SUPPORTED, SSH_NOT_SUPPORTED);
+        Optional<Unavailable> sshProblem = entry.ssh().flatMap(SshReadiness::check);
+        if (sshProblem.isPresent()) {
+            return sshProblem.get();
         }
         Optional<Credentials> credentials = entry.credentials();
         if (credentials.isEmpty()) {

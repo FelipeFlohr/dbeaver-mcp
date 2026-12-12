@@ -11,7 +11,9 @@ import dev.felipeflohr.dbeavermcp.driver.DriverResolver;
 import dev.felipeflohr.dbeavermcp.driver.DriverSource;
 import dev.felipeflohr.dbeavermcp.testsupport.DbeaverDriversFixture;
 import dev.felipeflohr.dbeavermcp.testsupport.DbeaverWorkspaceFixture;
+import dev.felipeflohr.dbeavermcp.testsupport.DbeaverWorkspaceFixture.ConnectionFixture;
 import dev.felipeflohr.dbeavermcp.testsupport.FakeDriverSources;
+import dev.felipeflohr.dbeavermcp.testsupport.SshKeyFiles;
 import dev.felipeflohr.dbeavermcp.testsupport.TestJars;
 import dev.felipeflohr.dbeavermcp.url.ConnectionUrls;
 import org.junit.jupiter.api.AfterEach;
@@ -77,15 +79,75 @@ class ConnectionCatalogTest {
     }
 
     @Test
-    void sshConnectionIsUnavailableUntilTunnelsAreSupported() {
-        workspace.project("General").connection("pg").host("db").database("app").user("reader").password("pw").sshTunnel(true);
+    void passwordTunnelIsAvailable() {
+        sshConnection().ssh("bastion", 22, "PASSWORD").sshUser("tunnel").sshPassword("tunnel-secret");
 
-        assertUnavailable(UnavailableReason.SSH_NOT_SUPPORTED, "SSH");
+        assertThat(onlyConnection().availability()).isInstanceOf(Available.class);
+    }
+
+    @Test
+    void passwordNotSavedIsUnavailable() {
+        sshConnection().ssh("bastion", 22, "PASSWORD").sshUser("tunnel").sshPassword("tunnel-secret").sshSavePassword(false);
+
+        assertUnavailable(UnavailableReason.SSH_CREDENTIALS_NOT_SAVED, "tunnel@bastion:22");
+    }
+
+    @Test
+    void jumpServerPasswordNotSavedIsUnavailable() {
+        sshConnection().ssh("inner", 22, "PUBLIC_KEY").sshKey(SshKeyFiles.plainKey(root.resolve("inner")).toString()).sshUser("tunnel")
+                .jump("bastion", 22, "jumper", "PASSWORD", null, null);
+
+        assertUnavailable(UnavailableReason.SSH_CREDENTIALS_NOT_SAVED, "jumper@bastion:22");
+    }
+
+    @Test
+    void keyWithoutPassphraseIsAvailable() {
+        sshConnection().ssh("bastion", 22, "PUBLIC_KEY").sshKey(SshKeyFiles.plainKey(root.resolve("id_plain")).toString()).sshUser("tunnel");
+
+        assertThat(onlyConnection().availability()).isInstanceOf(Available.class);
+    }
+
+    @Test
+    void encryptedKeyWithSavedPassphraseIsAvailable() {
+        Path key = SshKeyFiles.encryptedKey(root.resolve("id_protected"), "key-passphrase");
+        sshConnection().ssh("bastion", 22, "PUBLIC_KEY").sshKey(key.toString()).sshUser("tunnel").sshPassword("key-passphrase");
+
+        assertThat(onlyConnection().availability()).isInstanceOf(Available.class);
+    }
+
+    @Test
+    void encryptedKeyWithoutSavedPassphraseIsUnavailable() {
+        Path key = SshKeyFiles.encryptedKey(root.resolve("id_protected"), "key-passphrase");
+        sshConnection().ssh("bastion", 22, "PUBLIC_KEY").sshKey(key.toString()).sshUser("tunnel");
+
+        assertUnavailable(UnavailableReason.SSH_CREDENTIALS_NOT_SAVED, "passphrase");
+    }
+
+    @Test
+    void missingKeyFileIsUnavailable() {
+        Path missing = root.resolve("missing_key");
+        sshConnection().ssh("bastion", 22, "PUBLIC_KEY").sshKey(missing.toString()).sshUser("tunnel");
+
+        assertUnavailable(UnavailableReason.SSH_KEY_NOT_FOUND, missing.toString());
+    }
+
+    @Test
+    void keyAuthWithoutAKeyFileIsUnavailable() {
+        sshConnection().ssh("bastion", 22, "PUBLIC_KEY").sshUser("tunnel");
+
+        assertUnavailable(UnavailableReason.SSH_KEY_NOT_FOUND, "tunnel@bastion:22");
+    }
+
+    @Test
+    void agentNeedsNoSecrets() {
+        sshConnection().ssh("bastion", 22, "AGENT").sshUser("tunnel");
+
+        assertThat(onlyConnection().availability()).isInstanceOf(Available.class);
     }
 
     @Test
     void disabledSshTunnelDoesNotMakeTheConnectionUnavailable() {
-        workspace.project("General").connection("pg").host("db").database("app").user("reader").password("pw").sshTunnel(false);
+        sshConnection().ssh("bastion", 22, "PASSWORD").sshEnabled(false);
 
         assertThat(onlyConnection().availability()).isInstanceOf(Available.class);
     }
@@ -203,6 +265,10 @@ class ConnectionCatalogTest {
         Unavailable legacy = (Unavailable) connections.get(1).availability();
         assertThat(legacy.reason()).isEqualTo(UnavailableReason.UNEXPECTED_ERROR);
         assertThat(legacy.detail()).contains("access denied");
+    }
+
+    private ConnectionFixture sshConnection() {
+        return workspace.project("General").connection("pg").host("db").database("app").user("reader").password("pw");
     }
 
     private ConnectionCatalog catalog() {

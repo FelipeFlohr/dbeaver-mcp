@@ -1,8 +1,12 @@
 package dev.felipeflohr.dbeavermcp.catalog;
 
-import dev.felipeflohr.dbeaverconfig.data.datasource.DBeaverConnectionConfigurationSSHTunnelHandler;
+import java.util.List;
 
 public record SshSettings(
-        boolean enabled,
-        DBeaverConnectionConfigurationSSHTunnelHandler handler
-) {}
+        List<SshHop> hops
+) {
+
+    public SshSettings {
+        hops = List.copyOf(hops);
+    }
+}

@@ -29,6 +29,26 @@ public record CatalogEntry(
     }
 
     public boolean sshEnabled() {
-        return ssh.map(SshSettings::enabled).orElse(false);
+        return ssh.isPresent();
+    }
+
+    public CatalogEntry withSsh(SshSettings settings) {
+        return new CatalogEntry(
+                project,
+                id,
+                name,
+                provider,
+                driver,
+                url,
+                host,
+                port,
+                database,
+                server,
+                configurationType,
+                properties,
+                providerProperties,
+                credentials,
+                Optional.of(settings)
+        );
     }
 }
