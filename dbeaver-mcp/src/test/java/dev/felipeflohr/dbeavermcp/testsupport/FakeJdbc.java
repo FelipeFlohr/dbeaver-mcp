@@ -30,7 +30,10 @@ public final class FakeJdbc implements Driver {
     private final AtomicInteger runningStatements = new AtomicInteger();
     private final AtomicInteger mostConcurrentStatements = new AtomicInteger();
     private volatile Duration statementDuration = Duration.ZERO;
+    private final AtomicInteger connectAttempts = new AtomicInteger();
     private volatile boolean newConnectionsBroken;
+    private volatile RuntimeException connectFailure;
+    private volatile boolean refusingConnections;
 
     public FakeJdbc answer(String sql, List<String> columns, List<List<Object>> rows) {
         answers.put(sql, new Answer(columns, rows));
@@ -56,6 +59,19 @@ public final class FakeJdbc implements Driver {
         breakOpenConnections();
     }
 
+    public void refuseConnections() {
+        refusingConnections = true;
+        breakOpenConnections();
+    }
+
+    public void failOnConnect(RuntimeException failure) {
+        connectFailure = failure;
+    }
+
+    public int connectAttempts() {
+        return connectAttempts.get();
+    }
+
     public int connectionsOpened() {
         return connections.size();
     }
@@ -65,9 +81,16 @@ public final class FakeJdbc implements Driver {
     }
 
     @Override
-    public Connection connect(String url, Properties info) {
+    public Connection connect(String url, Properties info) throws SQLException {
         if (!acceptsURL(url)) {
             return null;
+        }
+        connectAttempts.incrementAndGet();
+        if (connectFailure != null) {
+            throw connectFailure;
+        }
+        if (refusingConnections) {
+            throw new SQLException("connection refused", "08001");
         }
         FakeConnection connection = new FakeConnection();
         connection.broken = newConnectionsBroken;

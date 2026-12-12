@@ -26,6 +26,7 @@ public class QueryService {
 
     private static final String CONNECTION_FAILURE = "CONNECTION";
     private static final String REJECTED = "REJECTED";
+    private static final String UNEXPECTED_FAILURE = "OTHER";
 
     private final ConnectionPool pool;
     private final McpSettings.Query settings;
@@ -65,6 +66,12 @@ public class QueryService {
             throw new QueryRequestException("statements accepts at most " + settings.maxStatements()
                     + " statements per call, got " + statements.size());
         }
+        for (int index = 0; index < statements.size(); index++) {
+            String statement = statements.get(index);
+            if (statement == null || statement.isBlank()) {
+                throw new QueryRequestException("statements[" + index + "] is empty; every item must hold one SQL statement");
+            }
+        }
         return statements;
     }
 
@@ -89,6 +96,8 @@ public class QueryService {
             return new Failure(e.kind().name(), e.getMessage(), null);
         } catch (ConnectionException e) {
             return new Failure(CONNECTION_FAILURE, e.getMessage(), null);
+        } catch (RuntimeException | LinkageError e) {
+            return new Failure(UNEXPECTED_FAILURE, e.toString(), null);
         }
     }
 

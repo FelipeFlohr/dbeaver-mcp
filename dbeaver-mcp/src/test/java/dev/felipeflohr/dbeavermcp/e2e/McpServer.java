@@ -6,6 +6,7 @@ import io.quarkiverse.mcp.server.test.McpAssured;
 import io.quarkiverse.mcp.server.test.McpAssured.McpStdioTestClient;
 import tools.jackson.databind.JsonNode;
 
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,14 @@ public final class McpServer implements AutoCloseable {
     public static McpServer start(E2ELayout layout) {
         return new McpServer(McpAssured.newStdioClient()
                 .setEnvironment(layout.environment())
+                .build()
+                .connect());
+    }
+
+    public static McpServer startIn(Path workingDirectory, Map<String, String> environment) {
+        return new McpServer(McpAssured.newStdioClient()
+                .setWorkingDirectory(workingDirectory)
+                .setEnvironment(environment)
                 .build()
                 .connect());
     }

@@ -11,7 +11,8 @@ import java.util.function.Supplier;
 public record OracleE2EDatabase(
         Supplier<JdbcDatabaseContainer<?>> containers,
         String database,
-        boolean sid
+        boolean sid,
+        String serializedXmlJson
 ) implements E2EDatabase {
 
     private static final String SID_OR_SERVICE = "@dbeaver-sid-service@";
@@ -20,7 +21,8 @@ public record OracleE2EDatabase(
         return new OracleE2EDatabase(
                 OracleXeContainers::oracle11,
                 "xe",
-                true
+                true,
+                "\"<a>1</a>\""
         );
     }
 
@@ -28,7 +30,8 @@ public record OracleE2EDatabase(
         return new OracleE2EDatabase(
                 OracleFreeContainers::latest,
                 "freepdb1",
-                false
+                false,
+                "\"<a>1</a>\\n\""
         );
     }
 
@@ -63,8 +66,8 @@ public record OracleE2EDatabase(
     @Override
     public List<String> typesSetup() {
         return List.of(
-                "CREATE TABLE e2e_types (payload RAW(16))",
-                "INSERT INTO e2e_types VALUES (HEXTORAW('010203'))"
+                "CREATE TABLE e2e_types (payload RAW(16), text_value CLOB, binary_value BLOB, xml_value XMLTYPE)",
+                "INSERT INTO e2e_types VALUES (HEXTORAW('010203'), 'clob text', HEXTORAW('DEAD'), XMLTYPE('<a>1</a>'))"
         );
     }
 
@@ -83,6 +86,10 @@ public record OracleE2EDatabase(
                 new JsonTypeCase("large number", "SELECT 100000000000000000000 FROM dual", "100000000000000000000"),
                 new JsonTypeCase("interval year to month", "SELECT INTERVAL '1-2' YEAR TO MONTH FROM dual", "\"1-2\""),
                 new JsonTypeCase("raw", "SELECT payload FROM e2e_types", "\"AQID\""),
+                new JsonTypeCase("interval day to second", "SELECT INTERVAL '1 02:03:04' DAY TO SECOND FROM dual", "\"1 2:3:4.0\""),
+                new JsonTypeCase("clob", "SELECT text_value FROM e2e_types", "\"clob text\""),
+                new JsonTypeCase("blob", "SELECT binary_value FROM e2e_types", "\"3q0=\""),
+                new JsonTypeCase("xmltype", "SELECT xml_value FROM e2e_types", serializedXmlJson),
                 new JsonTypeCase("null", "SELECT CAST(NULL AS NUMBER) FROM dual", "null")
         );
     }

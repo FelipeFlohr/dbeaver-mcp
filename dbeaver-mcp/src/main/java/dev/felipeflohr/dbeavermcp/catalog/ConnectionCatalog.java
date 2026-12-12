@@ -27,6 +27,7 @@ public class ConnectionCatalog {
 
     private static final String SSH_NOT_SUPPORTED = "connections through an SSH tunnel are not supported yet";
     private static final String CREDENTIALS_NOT_SAVED = "the password is not saved in DBeaver; enable Save password in the connection settings";
+    private static final String UNEXPECTED_ERROR = "unexpected failure while resolving the connection: ";
 
     private final DbeaverReader reader;
     private final DatabaseFolders folders;
@@ -76,8 +77,8 @@ public class ConnectionCatalog {
         if (credentials.isEmpty()) {
             return new Unavailable(UnavailableReason.CREDENTIALS_NOT_SAVED, CREDENTIALS_NOT_SAVED);
         }
-        Optional<DatabaseFolder> folder = folders.find(entry.provider(), entry.driver());
         try {
+            Optional<DatabaseFolder> folder = folders.find(entry.provider(), entry.driver());
             ResolvedDriver driver = driverResolver.resolve(entry, folder);
             ResolvedDialect dialect = dialectResolver.resolve(entry, folder, driver);
             return new Available(driver, dialect, urls.resolve(entry, drivers), credentials.get());
@@ -89,6 +90,8 @@ public class ConnectionCatalog {
             return new Unavailable(UnavailableReason.SCRIPT_ERROR, e.getMessage());
         } catch (UnresolvedUrlException e) {
             return new Unavailable(UnavailableReason.URL_UNRESOLVED, e.getMessage());
+        } catch (RuntimeException e) {
+            return new Unavailable(UnavailableReason.UNEXPECTED_ERROR, UNEXPECTED_ERROR + e);
         }
     }
 }

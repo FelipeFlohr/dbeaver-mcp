@@ -52,6 +52,8 @@ public class DbeaverTools {
             return ToolResponse.success(encoder.encode(queries.execute(catalog.get(connectionName), statements, timeoutInSeconds, maxRows)));
         } catch (UnknownConnectionException | QueryRequestException e) {
             return ToolResponse.error(e.getMessage());
+        } catch (RuntimeException e) {
+            return ToolResponse.error("Unexpected failure: " + e);
         }
     }
 }

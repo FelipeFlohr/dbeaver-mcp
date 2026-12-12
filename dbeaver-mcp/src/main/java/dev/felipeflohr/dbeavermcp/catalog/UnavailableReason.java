@@ -6,5 +6,6 @@ public enum UnavailableReason {
     SCRIPT_ERROR,
     CREDENTIALS_NOT_SAVED,
     URL_UNRESOLVED,
-    SSH_NOT_SUPPORTED
+    SSH_NOT_SUPPORTED,
+    UNEXPECTED_ERROR
 }

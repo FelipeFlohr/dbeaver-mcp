@@ -16,9 +16,17 @@ public final class CatalogEntries {
     }
 
     public static CatalogEntry entry(String project, String name, String provider, String driver) {
+        return entry(project, project + "-" + name, name, provider, driver);
+    }
+
+    public static CatalogEntry withId(String project, String id, String name) {
+        return entry(project, id, name, "postgresql", "postgres-jdbc");
+    }
+
+    private static CatalogEntry entry(String project, String id, String name, String provider, String driver) {
         return new CatalogEntry(
                 project,
-                project + "-" + name,
+                id,
                 name,
                 provider,
                 driver,

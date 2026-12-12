@@ -66,6 +66,10 @@ public record PostgresE2EDatabase(
                 new JsonTypeCase("boolean", "SELECT true", "true"),
                 new JsonTypeCase("uuid", "SELECT CAST('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11' AS uuid)", "\"a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11\""),
                 new JsonTypeCase("json", "SELECT CAST('{\"a\":1}' AS json)", "\"{\\\"a\\\":1}\""),
+                new JsonTypeCase("jsonb", "SELECT CAST('{\"a\":1}' AS jsonb)", "\"{\\\"a\\\": 1}\""),
+                new JsonTypeCase("int array", "SELECT ARRAY[1, 2]", "\"{1,2}\""),
+                new JsonTypeCase("interval", "SELECT CAST('1 day 02:03:04' AS interval)", "\"1 days 2 hours 3 mins 4 secs\""),
+                new JsonTypeCase("text", "SELECT CAST('plain text' AS text)", "\"plain text\""),
                 new JsonTypeCase("bytea", "SELECT payload FROM e2e_types", "\"AQID\""),
                 new JsonTypeCase("null", "SELECT CAST(NULL AS integer)", "null")
         );

@@ -81,11 +81,6 @@ public class ConnectionPool implements AutoCloseable {
             return connection;
         }
 
-        private ReadOnlyConnection reopen() {
-            closeQuietly();
-            return current();
-        }
-
         private void closeQuietly() {
             if (connection == null) {
                 return;
@@ -102,6 +97,7 @@ public class ConnectionPool implements AutoCloseable {
     private static final class ReopeningConnection implements ReadOnlyConnection {
 
         private final PooledConnection pooled;
+        private RuntimeException openFailure;
 
         private ReopeningConnection(PooledConnection pooled) {
             this.pooled = pooled;
@@ -114,8 +110,9 @@ public class ConnectionPool implements AutoCloseable {
 
         @Override
         public QueryResult query(String sql, QueryLimits limits) {
+            ReadOnlyConnection connection = open();
             try {
-                return pooled.current().query(sql, limits);
+                return connection.query(sql, limits);
             } catch (ConnectionException e) {
                 return retryOnFreshConnection(sql, limits, e);
             } catch (QueryExecutionException e) {
@@ -128,7 +125,20 @@ public class ConnectionPool implements AutoCloseable {
 
         private QueryResult retryOnFreshConnection(String sql, QueryLimits limits, RuntimeException failure) {
             LOG.infof("Reopening the connection after: %s", failure.getMessage());
-            return pooled.reopen().query(sql, limits);
+            pooled.closeQuietly();
+            return open().query(sql, limits);
+        }
+
+        private ReadOnlyConnection open() {
+            if (openFailure != null) {
+                throw openFailure;
+            }
+            try {
+                return pooled.current();
+            } catch (RuntimeException e) {
+                openFailure = e;
+                throw e;
+            }
         }
 
         @Override

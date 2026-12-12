@@ -9,6 +9,7 @@ import dev.felipeflohr.dbeavermcp.testsupport.FakeJdbc;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -119,6 +120,61 @@ class QueryServiceTest {
                 .isInstanceOf(QueryRequestException.class)
                 .hasMessageContaining("NO_DIALECT")
                 .hasMessageContaining("no dialect for mysql/mysql8");
+    }
+
+    @Test
+    void unreachableDatabaseIsTriedOnceForTheWholeBatch() throws QueryRequestException {
+        driver.refuseConnections();
+
+        QueryResponse response = service.execute(connection, List.of(NUMBERS, NUMBERS, NUMBERS), null, null);
+
+        assertThat(response.results()).allSatisfy(result -> assertThat(((Failure) result).kind()).isEqualTo("CONNECTION"));
+        assertThat(driver.connectAttempts()).isEqualTo(1);
+    }
+
+    @Test
+    void connectionLostMidwayIsReopenedOnceAndTheRestOfTheBatchFailsFast() throws QueryRequestException {
+        service.execute(connection, List.of(NUMBERS), null, null);
+        driver.refuseConnections();
+
+        QueryResponse response = service.execute(connection, List.of(NUMBERS, NUMBERS, NUMBERS), null, null);
+
+        assertThat(response.results()).allSatisfy(result -> assertThat(((Failure) result).kind()).isEqualTo("CONNECTION"));
+        assertThat(driver.connectAttempts()).isEqualTo(2);
+    }
+
+    @Test
+    void nextCallTriesTheUnreachableDatabaseAgain() throws QueryRequestException {
+        driver.refuseConnections();
+        service.execute(connection, List.of(NUMBERS, NUMBERS), null, null);
+
+        service.execute(connection, List.of(NUMBERS), null, null);
+
+        assertThat(driver.connectAttempts()).isEqualTo(2);
+    }
+
+    @Test
+    void driverBugWhileConnectingIsReportedPerStatement() throws QueryRequestException {
+        driver.failOnConnect(new IllegalStateException("driver bug"));
+
+        QueryResponse response = service.execute(connection, List.of(NUMBERS, NUMBERS), null, null);
+
+        assertThat(response.results()).hasSize(2).allSatisfy(result -> {
+            Failure failure = (Failure) result;
+            assertThat(failure.kind()).isEqualTo("OTHER");
+            assertThat(failure.message()).contains("driver bug");
+        });
+        assertThat(driver.connectAttempts()).isEqualTo(1);
+    }
+
+    @Test
+    void missingOrBlankStatementIsAToolError() {
+        assertThatThrownBy(() -> service.execute(connection, Arrays.asList(NUMBERS, null), null, null))
+                .isInstanceOf(QueryRequestException.class)
+                .hasMessageContaining("statements[1]");
+        assertThatThrownBy(() -> service.execute(connection, List.of(NUMBERS, "  "), null, null))
+                .isInstanceOf(QueryRequestException.class)
+                .hasMessageContaining("statements[1]");
     }
 
     @Test

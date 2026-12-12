@@ -1,6 +1,5 @@
 package dev.felipeflohr.dbeavermcp.catalog;
 
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,28 +15,47 @@ public final class ConnectionNames {
     public static Map<CatalogEntry, String> displayNames(List<CatalogEntry> entries) {
         Map<CatalogEntry, String> names = new LinkedHashMap<>();
         for (CatalogEntry entry : entries) {
-            names.put(entry, isUniqueName(entry.name(), entries) ? entry.name() : qualifiedName(entry));
+            names.put(entry, displayName(entry, entries));
         }
         return names;
     }
 
     public static CatalogEntry resolve(String requested, List<CatalogEntry> entries) throws UnknownConnectionException {
-        List<CatalogEntry> byName = matching(entries, entry -> entry.name().equals(requested));
-        if (byName.size() == 1) {
-            return byName.getFirst();
+        Map<CatalogEntry, String> displayNames = displayNames(entries);
+        List<CatalogEntry> byDisplayName = matching(entries, entry -> displayNames.get(entry).equals(requested));
+        if (byDisplayName.size() == 1) {
+            return byDisplayName.getFirst();
         }
         List<CatalogEntry> byQualifiedName = matching(entries, entry -> qualifiedName(entry).equals(requested));
-        if (byQualifiedName.size() == 1) {
-            return byQualifiedName.getFirst();
+        List<CatalogEntry> candidates = byQualifiedName.isEmpty()
+                ? matching(entries, entry -> entry.name().equals(requested))
+                : byQualifiedName;
+        if (candidates.size() == 1) {
+            return candidates.getFirst();
         }
-        if (byName.size() > 1 || byQualifiedName.size() > 1) {
-            throw ambiguous(requested, byName.isEmpty() ? byQualifiedName : byName);
+        if (candidates.size() > 1) {
+            throw ambiguous(requested, candidates, displayNames);
         }
-        throw notFound(requested, entries);
+        throw notFound(requested, displayNames);
     }
 
-    private static boolean isUniqueName(String name, List<CatalogEntry> entries) {
-        return matching(entries, entry -> entry.name().equals(name)).size() == 1;
+    private static String displayName(CatalogEntry entry, List<CatalogEntry> entries) {
+        if (isUniqueName(entry, entries)) {
+            return entry.name();
+        }
+        if (isUniqueQualifiedName(entry, entries)) {
+            return qualifiedName(entry);
+        }
+        return qualifiedName(entry) + " [" + entry.id() + "]";
+    }
+
+    private static boolean isUniqueName(CatalogEntry entry, List<CatalogEntry> entries) {
+        return entries.stream().noneMatch(other -> other != entry
+                && (other.name().equals(entry.name()) || qualifiedName(other).equals(entry.name())));
+    }
+
+    private static boolean isUniqueQualifiedName(CatalogEntry entry, List<CatalogEntry> entries) {
+        return entries.stream().noneMatch(other -> other != entry && qualifiedName(other).equals(qualifiedName(entry)));
     }
 
     private static String qualifiedName(CatalogEntry entry) {
@@ -48,17 +66,20 @@ public final class ConnectionNames {
         return entries.stream().filter(condition).toList();
     }
 
-    private static UnknownConnectionException ambiguous(String requested, List<CatalogEntry> candidates) {
+    private static UnknownConnectionException ambiguous(
+            String requested,
+            List<CatalogEntry> candidates,
+            Map<CatalogEntry, String> displayNames
+    ) {
         return new UnknownConnectionException("Connection name '" + requested + "' is ambiguous; use one of: "
-                + String.join(", ", candidates.stream().map(ConnectionNames::qualifiedName).toList()));
+                + String.join(", ", candidates.stream().map(displayNames::get).toList()));
     }
 
-    private static UnknownConnectionException notFound(String requested, List<CatalogEntry> entries) {
-        if (entries.isEmpty()) {
+    private static UnknownConnectionException notFound(String requested, Map<CatalogEntry, String> displayNames) {
+        if (displayNames.isEmpty()) {
             return new UnknownConnectionException("Connection '" + requested + "' not found: there are no connections in DBeaver");
         }
-        Collection<String> available = displayNames(entries).values();
         return new UnknownConnectionException("Connection '" + requested + "' not found; available connections: "
-                + String.join(", ", available));
+                + String.join(", ", displayNames.values()));
     }
 }

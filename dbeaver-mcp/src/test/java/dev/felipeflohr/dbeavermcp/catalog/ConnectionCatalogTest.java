@@ -2,6 +2,7 @@ package dev.felipeflohr.dbeavermcp.catalog;
 
 import dev.felipeflohr.dbeavermcp.catalog.Availability.Available;
 import dev.felipeflohr.dbeavermcp.catalog.Availability.Unavailable;
+import dev.felipeflohr.dbeavermcp.database.DatabaseFolder;
 import dev.felipeflohr.dbeavermcp.database.DatabaseFolders;
 import dev.felipeflohr.dbeavermcp.dialect.DialectResolver;
 import dev.felipeflohr.dbeavermcp.dialect.DialectSource;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -179,14 +181,42 @@ class ConnectionCatalogTest {
         return connections.getFirst();
     }
 
+    @Test
+    void unexpectedFailureResolvingOneConnectionOnlyMakesThatOneUnavailable() {
+        workspace.project("General")
+                .connection("pg-1").name("erp").host("db").port("5432").database("app").user("reader").password("pw")
+                .and()
+                .connection("my-1").name("legacy").provider("mysql").driver("mysql8").url("jdbc:mysql://legacy/app").user("reader").password("pw");
+        DatabaseFolders unreadableMysqlFolder = new DatabaseFolders(Optional.of(installDir)) {
+            @Override
+            public Optional<DatabaseFolder> find(String provider, String driver) {
+                if ("mysql".equals(provider)) {
+                    throw new UncheckedIOException(new IOException("access denied"));
+                }
+                return super.find(provider, driver);
+            }
+        };
+
+        List<ResolvedConnection> connections = catalog(unreadableMysqlFolder).list();
+
+        assertThat(connections.getFirst().availability()).isInstanceOf(Available.class);
+        Unavailable legacy = (Unavailable) connections.get(1).availability();
+        assertThat(legacy.reason()).isEqualTo(UnavailableReason.UNEXPECTED_ERROR);
+        assertThat(legacy.detail()).contains("access denied");
+    }
+
     private ConnectionCatalog catalog() {
+        return catalog(new DatabaseFolders(Optional.of(installDir)));
+    }
+
+    private ConnectionCatalog catalog(DatabaseFolders folders) {
         workspace.write();
         dbeaver.write();
         DriverCatalog driverCatalog = new DriverCatalog(dbeaver.driversFile(), dbeaver.driversHome(), Optional.of(dbeaver.home()));
         driverResolver = new DriverResolver(driverCatalog);
         return new ConnectionCatalog(
                 new DbeaverReader(Optional.of(workspace.root())),
-                new DatabaseFolders(Optional.of(installDir)),
+                folders,
                 driverCatalog,
                 driverResolver,
                 new DialectResolver(),
