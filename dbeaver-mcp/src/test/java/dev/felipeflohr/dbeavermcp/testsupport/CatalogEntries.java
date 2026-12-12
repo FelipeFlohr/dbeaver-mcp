@@ -12,12 +12,16 @@ public final class CatalogEntries {
     }
 
     public static CatalogEntry entry(String project, String name) {
+        return entry(project, name, "postgresql", "postgres-jdbc");
+    }
+
+    public static CatalogEntry entry(String project, String name, String provider, String driver) {
         return new CatalogEntry(
                 project,
                 project + "-" + name,
                 name,
-                "postgresql",
-                "postgres-jdbc",
+                provider,
+                driver,
                 null,
                 "localhost",
                 "5432",
