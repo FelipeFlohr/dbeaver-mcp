@@ -5,6 +5,8 @@ import dev.felipeflohr.dbeaverconfig.data.driver.DBeaverDriverProvider;
 import dev.felipeflohr.dbeaverconfig.data.driver.DBeaverDrivers;
 import dev.felipeflohr.dbeavermcp.catalog.CatalogEntry;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -121,9 +123,37 @@ class ConnectionUrlsTest {
 
     @Test
     void hostInsideAnotherWordIsNotReplaced() throws UnresolvedUrlException {
-        CatalogEntry entry = entry("mysql", "mysql8", "jdbc:mysql:loadbalance://db:3306,db2:3306/db", "db", "3306", "db", Map.of());
+        CatalogEntry entry = entry("mysql", "mysql8", "jdbc:mysql:loadbalance://db:3306/db", "db", "3306", "db", Map.of());
 
-        assertThat(urls.resolve(entry, noDrivers(), TUNNEL, NO_HOOK)).isEqualTo("jdbc:mysql:loadbalance://127.0.0.1:40123,db2:3306/db");
+        assertThat(urls.resolve(entry, noDrivers(), TUNNEL, NO_HOOK)).isEqualTo("jdbc:mysql:loadbalance://127.0.0.1:40123/db");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "jdbc:mysql:loadbalance://db:3306,db2:3306/shop",
+            "jdbc:mysql:replication://db2:3306,db:3306/shop",
+            "jdbc:postgresql://db:3306,db2:3306/shop",
+            "jdbc:oracle:thin:@(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=db)(PORT=3306))(CONNECT_DATA=(SERVICE_NAME=shop)))",
+            "jdbc:postgresql://db:6543/shop"
+    })
+    void urlThatCannotBeFullyRoutedThroughOneTunnelIsUnresolved(String url) {
+        CatalogEntry entry = entry("custom", "custom", url, "db", "3306", "shop", Map.of());
+
+        assertThatThrownBy(() -> urls.resolve(entry, noDrivers(), TUNNEL, NO_HOOK)).isInstanceOf(UnresolvedUrlException.class);
+    }
+
+    @Test
+    void hostWithoutPortInTheUrlIsReplacedWithTheTunnelAddress() throws UnresolvedUrlException {
+        CatalogEntry entry = entry("postgresql", "postgres-jdbc", "jdbc:postgresql://db/shop?ssl=false", "db", "5432", "shop", Map.of());
+
+        assertThat(urls.resolve(entry, noDrivers(), TUNNEL, NO_HOOK)).isEqualTo("jdbc:postgresql://127.0.0.1:40123/shop?ssl=false");
+    }
+
+    @Test
+    void oracleSidUrlKeepsItsSidAfterTheAddress() throws UnresolvedUrlException {
+        CatalogEntry entry = entry("oracle", "oracle_thin", "jdbc:oracle:thin:@ora:1521:XE", "ora", "1521", "XE", Map.of());
+
+        assertThat(urls.resolve(entry, noDrivers(), TUNNEL, NO_HOOK)).isEqualTo("jdbc:oracle:thin:@127.0.0.1:40123:XE");
     }
 
     @Test

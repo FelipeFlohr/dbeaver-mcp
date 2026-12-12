@@ -68,9 +68,11 @@ final class SshAuthenticator {
     private static void checkPassphrase(JSch jsch, int index, SshHop hop, Key key, byte[] passphrase) throws JSchException, SshTunnelException {
         KeyPair keyPair = KeyPair.load(jsch, key.keyPath().toString());
         try {
-            if (keyPair.isEncrypted() && (passphrase == null || !keyPair.decrypt(passphrase))) {
-                String problem = passphrase == null ? "is protected by a passphrase that is not saved" : "cannot be opened with the saved passphrase";
-                throw new SshTunnelException(Reason.KEY, index, hop, "the private key " + key.keyPath() + " " + problem);
+            if (keyPair.isEncrypted() && passphrase == null) {
+                throw new SshTunnelException(Reason.KEY, index, hop, "the private key " + key.keyPath() + " is protected by a passphrase that is not saved");
+            }
+            if (keyPair.isEncrypted() && !keyPair.decrypt(passphrase)) {
+                throw SshFailures.undecryptableKey(index, hop, key.keyPath());
             }
         } finally {
             keyPair.dispose();

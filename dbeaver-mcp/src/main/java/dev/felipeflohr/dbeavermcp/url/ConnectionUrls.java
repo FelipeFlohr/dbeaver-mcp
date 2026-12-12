@@ -19,8 +19,9 @@ public class ConnectionUrls {
     private static final String ORACLE_THIN = "oracle/oracle_thin";
     private static final String ORACLE_SID_OR_SERVICE = "@dbeaver-sid-service@";
     private static final String ORACLE_SID = "SID";
-    private static final String ADDRESS_START = "(?<=[/@,(=])";
-    private static final String ADDRESS_END = "(?=[:/?;),]|$)";
+    private static final String ADDRESS_START = "(?<=[/@(=])";
+    private static final String HOST_AND_PORT_END = "(?=[:/?;)]|$)";
+    private static final String HOST_END = "(?=[/?;]|$)";
 
     public String resolve(CatalogEntry entry, DBeaverDrivers drivers) throws UnresolvedUrlException {
         return resolve(entry, drivers, Optional.empty(), TunnelUrlHook.NONE);
@@ -59,12 +60,12 @@ public class ConnectionUrls {
             return Optional.empty();
         }
         String port = portOrDefault(entry, defaults);
-        Optional<String> withPort = isBlank(port) ? Optional.empty() : replaceAddress(entry.url(), entry.host() + ":" + port, local);
-        return withPort.or(() -> replaceAddress(entry.url(), entry.host(), local));
+        Optional<String> withPort = isBlank(port) ? Optional.empty() : replaceAddress(entry.url(), entry.host() + ":" + port, HOST_AND_PORT_END, local);
+        return withPort.or(() -> replaceAddress(entry.url(), entry.host(), HOST_END, local));
     }
 
-    private static Optional<String> replaceAddress(String url, String address, HostAndPort local) {
-        Matcher matcher = Pattern.compile(ADDRESS_START + Pattern.quote(address) + ADDRESS_END).matcher(url);
+    private static Optional<String> replaceAddress(String url, String address, String end, HostAndPort local) {
+        Matcher matcher = Pattern.compile(ADDRESS_START + Pattern.quote(address) + end).matcher(url);
         if (!matcher.find()) {
             return Optional.empty();
         }

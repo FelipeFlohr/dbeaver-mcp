@@ -81,6 +81,18 @@ class ConnectionPoolTest {
     }
 
     @Test
+    void tunnelIsClosedWhenTheDatabaseRefusesTheConnection() {
+        ResolvedConnection connection = FakeConnections.throughSsh(driver, "ssh");
+        driver.refuseConnections();
+
+        for (int call = 0; call < 2; call++) {
+            assertThatThrownBy(() -> pool.withConnection(connection, readOnly -> readOnly.query(SQL))).isInstanceOf(ConnectionException.class);
+        }
+
+        assertThat(tunnels.opened()).hasSize(2).noneMatch(FakeTunnel::isOpen);
+    }
+
+    @Test
     void tunnelIsClosedOnShutdown() {
         pool.withConnection(FakeConnections.throughSsh(driver, "ssh"), readOnly -> readOnly.query(SQL));
 

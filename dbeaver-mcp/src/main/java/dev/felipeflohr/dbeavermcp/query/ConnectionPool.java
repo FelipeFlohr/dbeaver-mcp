@@ -104,9 +104,18 @@ public class ConnectionPool implements AutoCloseable {
                 closeQuietly();
             }
             if (connection == null) {
-                connection = DbPeek.open(configuration.spec(url()), configuration.dialect(), driver);
+                connection = open();
             }
             return connection;
+        }
+
+        private ReadOnlyConnection open() {
+            try {
+                return DbPeek.open(configuration.spec(url()), configuration.dialect(), driver);
+            } catch (RuntimeException e) {
+                closeQuietly();
+                throw e;
+            }
         }
 
         private String url() {

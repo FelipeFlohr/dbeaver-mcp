@@ -89,8 +89,8 @@ public class SshTunnels {
             ((ChannelDirectTCPIP) channel).setOutputStream(OutputStream.nullOutputStream());
             channel.connect(connectTimeoutMillis);
         } catch (JSchException e) {
-            throw new SshTunnelException(Reason.FORWARDING_REFUSED, index, hop,
-                    "the server refused to forward to " + destination + " (" + e.getMessage() + ")");
+            int openFailureCode = channel == null ? SshFailures.NO_OPEN_FAILURE_CODE : channel.getExitStatus();
+            throw SshFailures.forwarding(index, hop, destination, openFailureCode, e);
         } finally {
             if (channel != null) {
                 channel.disconnect();

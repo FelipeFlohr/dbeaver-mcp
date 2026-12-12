@@ -167,9 +167,10 @@ class SshTunnelsIT {
     }
 
     @Test
-    void databaseOnTheInternalNetworkIsUnreachableFromTheBastionAlone() {
+    void databaseTheBastionCannotReachIsANetworkFailure() {
         assertThatThrownBy(() -> tunnels.open(settings(bastion(password(PASSWORD))), INTERNAL_DATABASE_HOST, DATABASE_PORT))
-                .isInstanceOfSatisfying(SshTunnelException.class, e -> assertThat(e.reason()).isEqualTo(Reason.FORWARDING_REFUSED));
+                .isInstanceOfSatisfying(SshTunnelException.class, e -> assertThat(e.reason()).isEqualTo(Reason.NETWORK))
+                .hasMessageContaining("cannot reach " + INTERNAL_DATABASE_HOST + ":" + DATABASE_PORT);
     }
 
     @Test
