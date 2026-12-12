@@ -1,0 +1,17 @@
+jdk.compiler # javac; scripts are compiled by Groovy
+jdk.editpad # jshell editor
+jdk.graal.* # optional Graal JIT
+jdk.hotspot.agent # serviceability agent (jhsdb)
+jdk.incubator.* # incubating APIs; including them makes jlink warn
+jdk.internal.* # JDK-internal modules of the tools below
+jdk.jartool # jar and jarsigner tools
+jdk.javadoc # javadoc tool
+jdk.jcmd # jcmd, jinfo, jmap, jps, jstack, jstat tools
+jdk.jconsole # jconsole tool
+jdk.jdeps # jdeps tool
+jdk.jdi # debugger interface
+jdk.jdwp.agent # debugger agent
+jdk.jlink # jlink, jmod and jimage tools
+jdk.jpackage # jpackage tool
+jdk.jshell # jshell tool
+jdk.jstatd # jstatd tool

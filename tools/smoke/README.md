@@ -19,7 +19,8 @@ What it does:
    community driver with a minimal `dialect.groovy` in `databases/generic/pg-community/`, used by a second connection.
    Use a PostgreSQL driver version different from the bundled one.
 3. Starts `bin/dbeaver-mcp` (`bin\dbeaver-mcp.cmd` on Windows) from a temporary working directory, with only the
-   variables the MCP SDKs pass to servers by default and no `PATH`.
+   variables the MCP SDKs pass to servers by default and no `PATH`, and the workspace as the
+   `--dbeavermcp.dbeaver.workspace-dir` argument.
 4. Sends `initialize`, `tools/list`, `list_available_connections` and, for each connection,
    `execute_read_only_query` with `SELECT 1 AS one` and `DELETE FROM pg_class`.
 5. Checks: two tools; every connection available (the override reported as `OVERRIDE`, the community connection as

@@ -55,6 +55,10 @@ new_installation "$accented"
 run_launcher "$accented/bin/dbeaver-mcp" || fail "launcher in a folder with a space and an accent exited with $?"
 reported "install-dir=$accented" || fail "install-dir with a space and an accent: $(head -1 "$work/report.txt")"
 
+rm -f "$work/report.txt"
+(cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin LAUNCHER_TEST_REPORT="$work/report.txt" "$accented/bin/dbeaver-mcp" > "$work/stdout.txt" 2> "$work/stderr.txt") || fail "launcher in an accented folder without LANG exited with $?: $(head -3 "$work/stderr.txt")"
+reported "install-dir=$accented" || fail "install-dir in an accented folder without LANG: $(head -1 "$work/report.txt" 2>/dev/null)"
+
 if [ "$failures" -gt 0 ]; then
   exit 1
 fi

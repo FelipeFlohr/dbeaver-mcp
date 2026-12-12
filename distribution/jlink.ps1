@@ -5,10 +5,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$modules = Get-Content -Path (Join-Path $PSScriptRoot 'modules.txt') |
-    ForEach-Object { ($_ -replace '#.*', '').Trim() } |
-    Where-Object { $_ -ne '' }
 $jlink = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\jlink.exe' } else { 'jlink' }
+$modules = & (Join-Path $PSScriptRoot 'runtime-modules.ps1')
 
 if (Test-Path -LiteralPath $Output) {
     Remove-Item -LiteralPath $Output -Recurse -Force
