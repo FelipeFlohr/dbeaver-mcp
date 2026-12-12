@@ -1,0 +1,132 @@
+package dev.felipeflohr.dbeavermcp.query;
+
+import dev.felipeflohr.dbeavermcp.catalog.ResolvedConnection;
+import dev.felipeflohr.dbeavermcp.catalog.UnavailableReason;
+import dev.felipeflohr.dbeavermcp.query.StatementResult.Failure;
+import dev.felipeflohr.dbeavermcp.query.StatementResult.Rows;
+import dev.felipeflohr.dbeavermcp.testsupport.FakeConnections;
+import dev.felipeflohr.dbeavermcp.testsupport.FakeJdbc;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.Collections;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class QueryServiceTest {
+
+    private static final String NUMBERS = "SELECT n FROM numbers";
+    private static final String MANY_NUMBERS = "SELECT n FROM many_numbers";
+
+    private final FakeJdbc driver = new FakeJdbc().answerNumbers(NUMBERS, 3).answerNumbers(MANY_NUMBERS, 6000);
+    private final ConnectionPool pool = new ConnectionPool();
+    private final QueryService service = new QueryService(pool, TestQuerySettings.defaults());
+    private final ResolvedConnection connection = FakeConnections.available(driver);
+
+    @AfterEach
+    void closePool() {
+        pool.close();
+    }
+
+    @Test
+    void runsEveryStatementInOrderAndKeepsGoingAfterAFailure() throws QueryRequestException {
+        QueryResponse response = service.execute(connection, List.of(NUMBERS, "SELECT * FROM missing", NUMBERS), null, null);
+
+        assertThat(response.results()).hasSize(3);
+        assertThat(response.results().get(0)).isInstanceOf(Rows.class);
+        assertThat(((Failure) response.results().get(1)).kind()).isEqualTo("OTHER");
+        assertThat(((Rows) response.results().get(2)).rows()).containsExactly(List.of(1), List.of(2), List.of(3));
+    }
+
+    @Test
+    void semicolonSeparatedTextInOneItemIsRejected() throws QueryRequestException {
+        QueryResponse response = service.execute(connection, List.of("SELECT n FROM numbers; SELECT n FROM numbers"), null, null);
+
+        Failure failure = (Failure) response.results().getFirst();
+        assertThat(failure.kind()).isEqualTo("REJECTED");
+        assertThat(failure.rejectedBy()).isEqualTo("LEXICAL");
+    }
+
+    @Test
+    void writeHiddenInAValidLookingStatementIsRejectedBySyntax() throws QueryRequestException {
+        QueryResponse response = service.execute(connection, List.of("SELECT n FROM numbers FOR UPDATE"), null, null);
+
+        Failure failure = (Failure) response.results().getFirst();
+        assertThat(failure.kind()).isEqualTo("REJECTED");
+        assertThat(failure.rejectedBy()).isEqualTo("SYNTAX");
+    }
+
+    @Test
+    void defaultRowLimitIs200AndTruncationIsReported() throws QueryRequestException {
+        Rows rows = (Rows) service.execute(connection, List.of(MANY_NUMBERS), null, null).results().getFirst();
+
+        assertThat(rows.rows()).hasSize(200);
+        assertThat(rows.truncated()).isTrue();
+        assertThat(rows.rowLimit()).isEqualTo(200);
+        assertThat(rows.columns()).containsExactly("n");
+    }
+
+    @Test
+    void agentCanRaiseTheLimitUpToTheCeiling() throws QueryRequestException {
+        Rows rows = (Rows) service.execute(connection, List.of(MANY_NUMBERS), null, 5000).results().getFirst();
+
+        assertThat(rows.rows()).hasSize(5000);
+        assertThat(rows.rowLimit()).isEqualTo(5000);
+    }
+
+    @Test
+    void limitAboveTheCeilingIsAToolError() {
+        assertThatThrownBy(() -> service.execute(connection, List.of(NUMBERS), null, 5001))
+                .isInstanceOf(QueryRequestException.class)
+                .hasMessageContaining("5000");
+    }
+
+    @Test
+    void limitBelowOneIsAToolError() {
+        assertThatThrownBy(() -> service.execute(connection, List.of(NUMBERS), null, 0))
+                .isInstanceOf(QueryRequestException.class);
+    }
+
+    @Test
+    void timeoutBelowOneSecondIsAToolError() {
+        assertThatThrownBy(() -> service.execute(connection, List.of(NUMBERS), 0, null))
+                .isInstanceOf(QueryRequestException.class)
+                .hasMessageContaining("timeoutInSeconds");
+    }
+
+    @Test
+    void tooManyStatementsIsAToolError() {
+        assertThatThrownBy(() -> service.execute(connection, Collections.nCopies(51, NUMBERS), null, null))
+                .isInstanceOf(QueryRequestException.class)
+                .hasMessageContaining("50");
+    }
+
+    @Test
+    void emptyStatementListIsAToolError() {
+        assertThatThrownBy(() -> service.execute(connection, List.of(), null, null))
+                .isInstanceOf(QueryRequestException.class);
+        assertThatThrownBy(() -> service.execute(connection, null, null, null))
+                .isInstanceOf(QueryRequestException.class);
+    }
+
+    @Test
+    void unavailableConnectionIsAToolErrorWithTheReason() {
+        ResolvedConnection unavailable = FakeConnections.unavailable(UnavailableReason.NO_DIALECT, "no dialect for mysql/mysql8");
+
+        assertThatThrownBy(() -> service.execute(unavailable, List.of(NUMBERS), null, null))
+                .isInstanceOf(QueryRequestException.class)
+                .hasMessageContaining("NO_DIALECT")
+                .hasMessageContaining("no dialect for mysql/mysql8");
+    }
+
+    @Test
+    void lostConnectionIsAConnectionFailure() throws QueryRequestException {
+        driver.breakEveryConnection();
+
+        Failure failure = (Failure) service.execute(connection, List.of(NUMBERS), null, null).results().getFirst();
+
+        assertThat(failure.kind()).isEqualTo("CONNECTION");
+    }
+}
