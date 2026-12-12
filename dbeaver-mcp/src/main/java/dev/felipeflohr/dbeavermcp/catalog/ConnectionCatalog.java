@@ -13,6 +13,7 @@ import dev.felipeflohr.dbeavermcp.driver.DriverCatalog;
 import dev.felipeflohr.dbeavermcp.driver.DriverNotFoundException;
 import dev.felipeflohr.dbeavermcp.driver.DriverResolver;
 import dev.felipeflohr.dbeavermcp.driver.ResolvedDriver;
+import dev.felipeflohr.dbeavermcp.ssh.SshAgents;
 import dev.felipeflohr.dbeavermcp.url.ConnectionUrls;
 import dev.felipeflohr.dbeavermcp.url.HostAndPort;
 import dev.felipeflohr.dbeavermcp.url.UnresolvedUrlException;
@@ -36,6 +37,7 @@ public class ConnectionCatalog {
     private final DriverResolver driverResolver;
     private final DialectResolver dialectResolver;
     private final ConnectionUrls urls;
+    private final SshAgents agents;
 
     @Inject
     public ConnectionCatalog(
@@ -44,7 +46,8 @@ public class ConnectionCatalog {
             DriverCatalog driverCatalog,
             DriverResolver driverResolver,
             DialectResolver dialectResolver,
-            ConnectionUrls urls
+            ConnectionUrls urls,
+            SshAgents agents
     ) {
         this.reader = reader;
         this.folders = folders;
@@ -52,6 +55,7 @@ public class ConnectionCatalog {
         this.driverResolver = driverResolver;
         this.dialectResolver = dialectResolver;
         this.urls = urls;
+        this.agents = agents;
     }
 
     public List<ResolvedConnection> list() {
@@ -76,7 +80,7 @@ public class ConnectionCatalog {
     }
 
     private Availability availability(CatalogEntry entry, DBeaverDrivers drivers) {
-        Optional<Unavailable> sshProblem = entry.ssh().flatMap(SshReadiness::check);
+        Optional<Unavailable> sshProblem = entry.ssh().flatMap(settings -> SshReadiness.check(settings, agents));
         if (sshProblem.isPresent()) {
             return sshProblem.get();
         }

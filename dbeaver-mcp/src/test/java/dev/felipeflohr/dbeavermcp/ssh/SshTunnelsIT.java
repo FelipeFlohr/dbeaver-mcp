@@ -7,6 +7,7 @@ import dev.felipeflohr.dbeavermcp.catalog.SshHop;
 import dev.felipeflohr.dbeavermcp.catalog.SshSettings;
 import dev.felipeflohr.dbeavermcp.ssh.SshContainers.SshEndpoint;
 import dev.felipeflohr.dbeavermcp.ssh.SshTunnelException.Reason;
+import dev.felipeflohr.dbeavermcp.testsupport.FakeAgents;
 import dev.felipeflohr.dbeavermcp.url.HostAndPort;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -42,7 +43,7 @@ import static org.assertj.core.api.Assumptions.assumeThat;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SshTunnelsIT {
 
-    private final SshTunnels tunnels = new SshTunnels(Duration.ofSeconds(15));
+    private final SshTunnels tunnels = new SshTunnels(Duration.ofSeconds(15), FakeAgents.none());
     private SshContainers containers;
 
     @TempDir

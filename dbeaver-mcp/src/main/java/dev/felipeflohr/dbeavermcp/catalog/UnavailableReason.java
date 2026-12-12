@@ -8,5 +8,6 @@ public enum UnavailableReason {
     URL_UNRESOLVED,
     SSH_KEY_NOT_FOUND,
     SSH_CREDENTIALS_NOT_SAVED,
+    SSH_AGENT_NOT_FOUND,
     UNEXPECTED_ERROR
 }

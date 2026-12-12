@@ -1,5 +1,7 @@
 package dev.felipeflohr.dbeavermcp.ssh;
 
+import com.jcraft.jsch.AgentConnector;
+import com.jcraft.jsch.AgentIdentityRepository;
 import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.JSchException;
 import com.jcraft.jsch.KeyPair;
@@ -16,10 +18,16 @@ final class SshAuthenticator {
 
     private static final String PREFERRED_AUTHENTICATIONS = "PreferredAuthentications";
 
+    private final SshAgents agents;
+
+    SshAuthenticator(SshAgents agents) {
+        this.agents = agents;
+    }
+
     void addIdentities(JSch jsch, int index, SshHop hop) throws SshTunnelException {
         switch (hop.auth()) {
             case Key key -> addKey(jsch, index, hop, key);
-            case Agent agent -> throw new SshTunnelException(Reason.AUTHENTICATION, index, hop, "SSH agent authentication is not supported");
+            case Agent agent -> useAgent(jsch, index, hop);
             case Password password -> {
             }
         }
@@ -36,6 +44,12 @@ final class SshAuthenticator {
             case Key key -> session.setConfig(PREFERRED_AUTHENTICATIONS, "publickey");
             case Agent agent -> session.setConfig(PREFERRED_AUTHENTICATIONS, "publickey");
         }
+    }
+
+    private void useAgent(JSch jsch, int index, SshHop hop) throws SshTunnelException {
+        AgentConnector connector = agents.connector().orElseThrow(() -> new SshTunnelException(Reason.AUTHENTICATION, index, hop,
+                "no SSH agent is running; start ssh-agent (SSH_AUTH_SOCK), the Windows OpenSSH agent or Pageant"));
+        jsch.setIdentityRepository(new AgentIdentityRepository(connector));
     }
 
     private static void addKey(JSch jsch, int index, SshHop hop, Key key) throws SshTunnelException {

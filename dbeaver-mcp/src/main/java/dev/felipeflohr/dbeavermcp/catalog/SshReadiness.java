@@ -4,6 +4,7 @@ import dev.felipeflohr.dbeavermcp.catalog.Availability.Unavailable;
 import dev.felipeflohr.dbeavermcp.catalog.SshAuth.Agent;
 import dev.felipeflohr.dbeavermcp.catalog.SshAuth.Key;
 import dev.felipeflohr.dbeavermcp.catalog.SshAuth.Password;
+import dev.felipeflohr.dbeavermcp.ssh.SshAgents;
 import dev.felipeflohr.dbeavermcp.ssh.SshKeys;
 
 import java.nio.file.Files;
@@ -16,14 +17,14 @@ final class SshReadiness {
     private SshReadiness() {
     }
 
-    static Optional<Unavailable> check(SshSettings settings) {
+    static Optional<Unavailable> check(SshSettings settings, SshAgents agents) {
         return settings.hops().stream()
-                .map(SshReadiness::check)
+                .map(hop -> check(hop, agents))
                 .flatMap(Optional::stream)
                 .findFirst();
     }
 
-    private static Optional<Unavailable> check(SshHop hop) {
+    private static Optional<Unavailable> check(SshHop hop, SshAgents agents) {
         return switch (hop.auth()) {
             case Password password when password.password().isEmpty() -> Optional.of(new Unavailable(
                     UnavailableReason.SSH_CREDENTIALS_NOT_SAVED,
@@ -31,6 +32,10 @@ final class SshReadiness {
             ));
             case Password password -> Optional.empty();
             case Key key -> check(hop, key);
+            case Agent agent when !agents.isAvailable() -> Optional.of(new Unavailable(
+                    UnavailableReason.SSH_AGENT_NOT_FOUND,
+                    "no running SSH agent was found for " + hop.address() + "; start ssh-agent (SSH_AUTH_SOCK), the Windows OpenSSH agent or Pageant"
+            ));
             case Agent agent -> Optional.empty();
         };
     }

@@ -28,13 +28,13 @@ public class SshTunnels {
     private final SshAuthenticator authenticator;
 
     @Inject
-    public SshTunnels(McpSettings settings) {
-        this(Duration.ofSeconds(settings.ssh().connectTimeoutSeconds()));
+    public SshTunnels(McpSettings settings, SshAgents agents) {
+        this(Duration.ofSeconds(settings.ssh().connectTimeoutSeconds()), agents);
     }
 
-    public SshTunnels(Duration connectTimeout) {
+    public SshTunnels(Duration connectTimeout, SshAgents agents) {
         this.connectTimeoutMillis = Math.toIntExact(connectTimeout.toMillis());
-        this.authenticator = new SshAuthenticator();
+        this.authenticator = new SshAuthenticator(agents);
     }
 
     public SshTunnel open(SshSettings settings, String targetHost, int targetPort) throws SshTunnelException {

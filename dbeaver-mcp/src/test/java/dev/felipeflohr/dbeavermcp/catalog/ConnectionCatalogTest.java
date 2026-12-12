@@ -9,9 +9,11 @@ import dev.felipeflohr.dbeavermcp.dialect.DialectSource;
 import dev.felipeflohr.dbeavermcp.driver.DriverCatalog;
 import dev.felipeflohr.dbeavermcp.driver.DriverResolver;
 import dev.felipeflohr.dbeavermcp.driver.DriverSource;
+import dev.felipeflohr.dbeavermcp.ssh.SshAgents;
 import dev.felipeflohr.dbeavermcp.testsupport.DbeaverDriversFixture;
 import dev.felipeflohr.dbeavermcp.testsupport.DbeaverWorkspaceFixture;
 import dev.felipeflohr.dbeavermcp.testsupport.DbeaverWorkspaceFixture.ConnectionFixture;
+import dev.felipeflohr.dbeavermcp.testsupport.FakeAgents;
 import dev.felipeflohr.dbeavermcp.testsupport.FakeDriverSources;
 import dev.felipeflohr.dbeavermcp.testsupport.SshKeyFiles;
 import dev.felipeflohr.dbeavermcp.testsupport.TestJars;
@@ -46,6 +48,7 @@ class ConnectionCatalogTest {
     private Path root;
 
     private DbeaverWorkspaceFixture workspace;
+    private SshAgents agents = FakeAgents.running();
     private DbeaverDriversFixture dbeaver;
     private Path installDir;
     private DriverResolver driverResolver;
@@ -143,6 +146,14 @@ class ConnectionCatalogTest {
         sshConnection().ssh("bastion", 22, "AGENT").sshUser("tunnel");
 
         assertThat(onlyConnection().availability()).isInstanceOf(Available.class);
+    }
+
+    @Test
+    void agentWithoutRunningAgentIsUnavailable() {
+        agents = FakeAgents.none();
+        sshConnection().ssh("bastion", 22, "AGENT").sshUser("tunnel");
+
+        assertUnavailable(UnavailableReason.SSH_AGENT_NOT_FOUND, "tunnel@bastion:22");
     }
 
     @Test
@@ -325,7 +336,8 @@ class ConnectionCatalogTest {
                 driverCatalog,
                 driverResolver,
                 new DialectResolver(),
-                new ConnectionUrls()
+                new ConnectionUrls(),
+                agents
         );
     }
 
