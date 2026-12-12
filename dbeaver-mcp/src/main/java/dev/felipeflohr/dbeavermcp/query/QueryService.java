@@ -5,6 +5,7 @@ import dev.felipeflohr.dbeavermcp.catalog.ResolvedConnection;
 import dev.felipeflohr.dbeavermcp.config.McpSettings;
 import dev.felipeflohr.dbeavermcp.query.StatementResult.Failure;
 import dev.felipeflohr.dbeavermcp.query.StatementResult.Rows;
+import dev.felipeflohr.dbeavermcp.time.Deadline;
 import dev.felipeflohr.dbpeek.api.Column;
 import dev.felipeflohr.dbpeek.api.ConnectionException;
 import dev.felipeflohr.dbpeek.api.QueryExecutionException;
@@ -26,18 +27,19 @@ public class QueryService {
 
     private static final String CONNECTION_FAILURE = "CONNECTION";
     private static final String REJECTED = "REJECTED";
+    private static final String TIMEOUT = "TIMEOUT";
     private static final String UNEXPECTED_FAILURE = "OTHER";
 
-    private final ConnectionPool pool;
+    private final PerCallConnections connections;
     private final McpSettings.Query settings;
 
     @Inject
-    public QueryService(ConnectionPool pool, McpSettings settings) {
-        this(pool, settings.query());
+    public QueryService(PerCallConnections connections, McpSettings settings) {
+        this(connections, settings.query());
     }
 
-    public QueryService(ConnectionPool pool, McpSettings.Query settings) {
-        this.pool = pool;
+    public QueryService(PerCallConnections connections, McpSettings.Query settings) {
+        this.connections = connections;
         this.settings = settings;
     }
 
@@ -48,13 +50,15 @@ public class QueryService {
             @Nullable Integer maxRows
     ) throws QueryRequestException {
         List<String> checkedStatements = checkedStatements(statements);
-        QueryLimits limits = limits(timeoutSeconds, maxRows);
+        Duration timeLimit = timeLimit(timeoutSeconds);
+        int rowLimit = rowLimit(maxRows);
         if (connection.availability() instanceof Unavailable unavailable) {
             throw new QueryRequestException("Connection " + connection.displayName() + " is unavailable ("
                     + unavailable.reason() + "): " + unavailable.detail());
         }
-        return pool.withConnection(connection, readOnly -> new QueryResponse(
-                checkedStatements.stream().map(sql -> run(readOnly, sql, limits)).toList()
+        Deadline deadline = Deadline.after(timeLimit);
+        return connections.withConnection(connection, deadline, readOnly -> new QueryResponse(
+                checkedStatements.stream().map(sql -> run(readOnly, sql, deadline, rowLimit)).toList()
         ));
     }
 
@@ -75,21 +79,29 @@ public class QueryService {
         return statements;
     }
 
-    private QueryLimits limits(@Nullable Integer timeoutSeconds, @Nullable Integer maxRows) throws QueryRequestException {
-        int timeout = Objects.requireNonNullElse(timeoutSeconds, settings.defaultTimeoutSeconds());
-        int rows = Objects.requireNonNullElse(maxRows, settings.defaultMaxRows());
-        if (timeout < 1) {
-            throw new QueryRequestException("timeoutInSeconds must be at least 1, got " + timeout);
+    private Duration timeLimit(@Nullable Integer timeoutSeconds) throws QueryRequestException {
+        int timeout = Objects.requireNonNullElse(timeoutSeconds, settings.timeoutSeconds());
+        if (timeout < 1 || timeout > settings.timeoutSeconds()) {
+            throw new QueryRequestException("timeoutInSeconds must be between 1 and " + settings.timeoutSeconds() + ", got " + timeout);
         }
+        return Duration.ofSeconds(timeout);
+    }
+
+    private int rowLimit(@Nullable Integer maxRows) throws QueryRequestException {
+        int rows = Objects.requireNonNullElse(maxRows, settings.defaultMaxRows());
         if (rows < 1 || rows > settings.maxRowsCeiling()) {
             throw new QueryRequestException("maxRows must be between 1 and " + settings.maxRowsCeiling() + ", got " + rows);
         }
-        return new QueryLimits(Duration.ofSeconds(timeout), rows);
+        return rows;
     }
 
-    private static StatementResult run(ReadOnlyConnection connection, String sql, QueryLimits limits) {
+    private static StatementResult run(ReadOnlyConnection connection, String sql, Deadline deadline, int rowLimit) {
+        Duration remaining = deadline.remaining();
+        if (remaining.isZero()) {
+            return new Failure(TIMEOUT, "Not run: the call reached its " + deadline.describeLimit() + " before this statement", null);
+        }
         try {
-            return rows(connection.query(sql, limits), limits);
+            return rows(connection.query(sql, new QueryLimits(remaining, rowLimit)), rowLimit);
         } catch (QueryRejectedException e) {
             return new Failure(REJECTED, e.reason(), e.layer().name());
         } catch (QueryExecutionException e) {
@@ -101,12 +113,12 @@ public class QueryService {
         }
     }
 
-    private static Rows rows(QueryResult result, QueryLimits limits) {
+    private static Rows rows(QueryResult result, int rowLimit) {
         return new Rows(
                 result.columns().stream().map(Column::name).toList(),
                 result.rows().stream().map(Row::values).toList(),
                 result.truncated(),
-                limits.maxRows()
+                rowLimit
         );
     }
 }

@@ -30,10 +30,7 @@ class SshE2EIT {
 
     private static final String PASSWORD_TUNNEL = "ssh-password";
     private static final String TWO_HOPS = "ssh-two-hops";
-    private static final String INDEPENDENT_A = "ssh-independent-a";
-    private static final String INDEPENDENT_B = "ssh-independent-b";
     private static final String RESTART_CHECK = "ssh-restart-check";
-    private static final String SHUTDOWN_CHECK = "ssh-shutdown-check";
     private static final String SELECT_ONE = "SELECT 1";
     private static final Duration SESSION_SETTLE_TIMEOUT = Duration.ofSeconds(10);
 
@@ -47,7 +44,7 @@ class SshE2EIT {
         layout = E2ELayout.create();
         Path key = containers.copyKey("ed25519", Files.createTempDirectory(layout.root(), "keys"));
         DbeaverWorkspaceFixture workspace = layout.workspace();
-        for (String name : List.of(PASSWORD_TUNNEL, INDEPENDENT_A, INDEPENDENT_B, RESTART_CHECK, SHUTDOWN_CHECK)) {
+        for (String name : List.of(PASSWORD_TUNNEL, RESTART_CHECK)) {
             throughBastion(database(workspace, name, EDGE_DATABASE_HOST));
         }
         database(workspace, TWO_HOPS, INTERNAL_DATABASE_HOST)
@@ -107,26 +104,11 @@ class SshE2EIT {
     }
 
     @Test
-    void twoConnectionsToTheSameSshServerHaveIndependentTunnels() {
-        assertSelectOne(server, INDEPENDENT_A);
-        int afterFirst = containers.bastionSessions();
+    void tunnelIsClosedAfterEveryCall() {
+        assertSelectOne(server, PASSWORD_TUNNEL);
+        assertSelectOne(server, TWO_HOPS);
 
-        assertSelectOne(server, INDEPENDENT_B);
-        assertThat(containers.bastionSessions()).isEqualTo(afterFirst + 1);
-        assertSelectOne(server, INDEPENDENT_A);
-        assertThat(containers.bastionSessions()).isEqualTo(afterFirst + 1);
-    }
-
-    @Test
-    void tunnelIsClosedOnShutdown() {
-        int before = containers.bastionSessions();
-        McpServer second = McpServer.start(layout);
-        assertSelectOne(second, SHUTDOWN_CHECK);
-        assertThat(containers.bastionSessions()).isEqualTo(before + 1);
-
-        second.close();
-
-        assertThat(sessionsSettledAt(before)).isEqualTo(before);
+        assertThat(sessionsSettledAt(0)).isZero();
     }
 
     private int sessionsSettledAt(int expected) {

@@ -41,11 +41,14 @@ public class DbeaverTools {
             Runs read-only SQL statements on a DBeaver connection and returns one result per statement, in order. \
             Put exactly one statement in each item of statements; text with several statements separated by ';' is rejected. \
             Each statement returns at most 200 rows unless maxRows says otherwise; when more rows exist, truncated is true. \
-            A statement that fails or is rejected reports an error and the following statements still run.""")
+            A statement that fails or is rejected reports an error and the following statements still run. \
+            Each call opens its own connection and closes it before answering. \
+            The whole call, connecting included, has a time limit of 30 seconds by default; \
+            statements still waiting when it runs out are not run and report a TIMEOUT error.""")
     ToolResponse executeReadOnlyQuery(
             @ToolArg(description = "The connectionName returned by list_available_connections.") String connectionName,
             @ToolArg(description = "SQL statements, one per item, run in order.") List<String> statements,
-            @ToolArg(description = "Timeout per statement, in seconds. Default 30.", required = false) Integer timeoutInSeconds,
+            @ToolArg(description = "Time limit for the whole call, in seconds. Default 30, which is also the maximum unless the server is configured otherwise.", required = false) Integer timeoutInSeconds,
             @ToolArg(description = "Maximum rows returned per statement. Default 200.", required = false) Integer maxRows
     ) {
         try {

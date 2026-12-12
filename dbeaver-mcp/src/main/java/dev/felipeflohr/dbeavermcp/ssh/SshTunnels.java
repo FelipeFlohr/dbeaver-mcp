@@ -9,6 +9,7 @@ import dev.felipeflohr.dbeavermcp.catalog.SshHop;
 import dev.felipeflohr.dbeavermcp.catalog.SshSettings;
 import dev.felipeflohr.dbeavermcp.config.McpSettings;
 import dev.felipeflohr.dbeavermcp.ssh.SshTunnelException.Reason;
+import dev.felipeflohr.dbeavermcp.time.Deadline;
 import dev.felipeflohr.dbeavermcp.url.HostAndPort;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -24,7 +25,7 @@ public class SshTunnels {
     private static final String LOOPBACK = "127.0.0.1";
     private static final int SERVER_ALIVE_INTERVAL_MILLIS = 30_000;
 
-    private final int connectTimeoutMillis;
+    private final Duration connectTimeout;
     private final SshAuthenticator authenticator;
 
     @Inject
@@ -33,21 +34,21 @@ public class SshTunnels {
     }
 
     public SshTunnels(Duration connectTimeout, SshAgents agents) {
-        this.connectTimeoutMillis = Math.toIntExact(connectTimeout.toMillis());
+        this.connectTimeout = connectTimeout;
         this.authenticator = new SshAuthenticator(agents);
     }
 
-    public SshTunnel open(SshSettings settings, String targetHost, int targetPort) throws SshTunnelException {
+    public SshTunnel open(SshSettings settings, String targetHost, int targetPort, Deadline deadline) throws SshTunnelException {
         List<SshHop> hops = settings.hops();
         List<Session> sessions = new ArrayList<>();
         try {
             HostAndPort next = new HostAndPort(hops.getFirst().host(), hops.getFirst().port());
             for (int index = 0; index < hops.size(); index++) {
-                Session session = connect(index, hops.get(index), next);
+                Session session = connect(index, hops.get(index), next, deadline);
                 sessions.add(session);
                 boolean last = index == hops.size() - 1;
                 HostAndPort destination = last ? new HostAndPort(targetHost, targetPort) : nextHop(hops.get(index + 1));
-                next = forward(session, index, hops.get(index), destination);
+                next = forward(session, index, hops.get(index), destination, deadline);
             }
             return new ChainedSshTunnel(sessions, next);
         } catch (SshTunnelException e) {
@@ -56,7 +57,8 @@ public class SshTunnels {
         }
     }
 
-    private Session connect(int index, SshHop hop, HostAndPort address) throws SshTunnelException {
+    private Session connect(int index, SshHop hop, HostAndPort address, Deadline deadline) throws SshTunnelException {
+        int timeoutMillis = timeoutMillis(index, hop, deadline);
         JSch jsch = new JSch();
         authenticator.addIdentities(jsch, index, hop);
         try {
@@ -65,15 +67,15 @@ public class SshTunnels {
             session.setHostKeyAlias(hop.host() + ":" + hop.port());
             session.setServerAliveInterval(SERVER_ALIVE_INTERVAL_MILLIS);
             authenticator.configure(session, hop);
-            session.connect(connectTimeoutMillis);
+            session.connect(timeoutMillis);
             return session;
         } catch (JSchException e) {
             throw SshFailures.connecting(index, hop, e);
         }
     }
 
-    private HostAndPort forward(Session session, int index, SshHop hop, HostAndPort destination) throws SshTunnelException {
-        probe(session, index, hop, destination);
+    private HostAndPort forward(Session session, int index, SshHop hop, HostAndPort destination, Deadline deadline) throws SshTunnelException {
+        probe(session, index, hop, destination, deadline);
         try {
             int localPort = session.setPortForwardingL(LOOPBACK, 0, destination.host(), destination.port());
             return new HostAndPort(LOOPBACK, localPort);
@@ -82,12 +84,13 @@ public class SshTunnels {
         }
     }
 
-    private void probe(Session session, int index, SshHop hop, HostAndPort destination) throws SshTunnelException {
+    private void probe(Session session, int index, SshHop hop, HostAndPort destination, Deadline deadline) throws SshTunnelException {
+        int timeoutMillis = timeoutMillis(index, hop, deadline);
         Channel channel = null;
         try {
             channel = session.getStreamForwarder(destination.host(), destination.port());
             ((ChannelDirectTCPIP) channel).setOutputStream(OutputStream.nullOutputStream());
-            channel.connect(connectTimeoutMillis);
+            channel.connect(timeoutMillis);
         } catch (JSchException e) {
             int openFailureCode = channel == null ? SshFailures.NO_OPEN_FAILURE_CODE : channel.getExitStatus();
             throw SshFailures.forwarding(index, hop, destination, openFailureCode, e);
@@ -96,6 +99,14 @@ public class SshTunnels {
                 channel.disconnect();
             }
         }
+    }
+
+    private int timeoutMillis(int index, SshHop hop, Deadline deadline) throws SshTunnelException {
+        Duration allowed = deadline.atMost(connectTimeout);
+        if (allowed.isZero()) {
+            throw new SshTunnelException(Reason.NETWORK, index, hop, "the call reached its " + deadline.describeLimit() + " before the SSH connection was ready");
+        }
+        return Math.toIntExact(Math.max(1, allowed.toMillis()));
     }
 
     private static HostAndPort nextHop(SshHop hop) {

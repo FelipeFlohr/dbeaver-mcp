@@ -4,6 +4,7 @@ import dev.felipeflohr.dbeavermcp.catalog.SshAuth.Agent;
 import dev.felipeflohr.dbeavermcp.catalog.SshHop;
 import dev.felipeflohr.dbeavermcp.catalog.SshSettings;
 import dev.felipeflohr.dbeavermcp.ssh.SshContainers.SshEndpoint;
+import dev.felipeflohr.dbeavermcp.time.Deadline;
 import dev.felipeflohr.dbeavermcp.url.HostAndPort;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -32,6 +33,8 @@ import static org.junit.jupiter.api.condition.OS.MAC;
 @EnabledOnOs({LINUX, MAC})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SshAgentIT {
+
+    private static final Duration TIME_LIMIT = Duration.ofSeconds(30);
 
     private SshContainers containers;
     private Process agent;
@@ -69,7 +72,7 @@ class SshAgentIT {
         SshEndpoint bastion = containers.bastion();
         SshSettings settings = new SshSettings(List.of(new SshHop(bastion.host(), bastion.port(), USER, new Agent())));
 
-        try (SshTunnel tunnel = tunnels.open(settings, EDGE_DATABASE_HOST, DATABASE_PORT)) {
+        try (SshTunnel tunnel = tunnels.open(settings, EDGE_DATABASE_HOST, DATABASE_PORT, Deadline.after(TIME_LIMIT))) {
             HostAndPort local = tunnel.localEndpoint();
             assertThat(containers.selectOne(local.host(), local.port())).isEqualTo(1);
         }
