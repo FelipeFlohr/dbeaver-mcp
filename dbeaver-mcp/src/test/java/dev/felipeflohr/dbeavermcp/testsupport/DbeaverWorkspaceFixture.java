@@ -171,6 +171,15 @@ public final class DbeaverWorkspaceFixture {
             return this;
         }
 
+        public ConnectionFixture sshTunnel(boolean enabled) {
+            configuration.put("handlers", Map.of("ssh_tunnel", Map.of(
+                    "enabled", enabled,
+                    "save-password", true,
+                    "properties", Map.of("host", "bastion", "port", "22", "authType", "PASSWORD")
+            )));
+            return this;
+        }
+
         public ConnectionFixture user(String value) {
             user = value;
             return this;

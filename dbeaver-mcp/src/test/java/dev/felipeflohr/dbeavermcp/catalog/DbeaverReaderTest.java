@@ -7,6 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -15,8 +16,6 @@ class DbeaverReaderTest {
 
     @TempDir
     private Path workspaceRoot;
-
-    private final DbeaverReader reader = new DbeaverReader();
 
     @Test
     void readsConnectionsFromEveryProject() {
@@ -27,7 +26,7 @@ class DbeaverReaderTest {
                 .url("jdbc:oracle:thin:@//legacy:1521/XE").user("scott").password("tiger");
         workspace.write();
 
-        List<CatalogEntry> entries = reader.read(workspaceRoot);
+        List<CatalogEntry> entries = reader().read();
 
         assertThat(entries).extracting(CatalogEntry::project, CatalogEntry::name)
                 .containsExactly(tuple("General", "erp"), tuple("Clients", "legacy"));
@@ -51,7 +50,7 @@ class DbeaverReaderTest {
         workspace.project("Other").connection("shared-id").name("second").user("bob").password("two");
         workspace.write();
 
-        List<CatalogEntry> entries = reader.read(workspaceRoot);
+        List<CatalogEntry> entries = reader().read();
 
         assertThat(entries).extracting(entry -> entry.credentials().orElseThrow())
                 .containsExactly(new Credentials("alice", "one"), new Credentials("bob", "two"));
@@ -63,7 +62,7 @@ class DbeaverReaderTest {
         workspace.project("General").connection("pg-1").user("reader").password("pw").savePassword(false);
         workspace.write();
 
-        assertThat(reader.read(workspaceRoot).getFirst().credentials()).isEmpty();
+        assertThat(reader().read().getFirst().credentials()).isEmpty();
     }
 
     @Test
@@ -72,7 +71,7 @@ class DbeaverReaderTest {
         workspace.project("General").connection("sqlite-1").provider("generic").driver("sqlite_jdbc").url("jdbc:sqlite:/tmp/app.db");
         workspace.write();
 
-        assertThat(reader.read(workspaceRoot).getFirst().credentials()).contains(new Credentials("", ""));
+        assertThat(reader().read().getFirst().credentials()).contains(new Credentials("", ""));
     }
 
     @Test
@@ -83,7 +82,7 @@ class DbeaverReaderTest {
         workspace.write();
         Files.writeString(workspace.dbeaverFolder("Broken").resolve(DbeaverWorkspaceFixture.MAIN_DATA_SOURCES_FILE), "{ not json");
 
-        assertThat(reader.read(workspaceRoot)).extracting(CatalogEntry::name).containsExactly("healthy");
+        assertThat(reader().read()).extracting(CatalogEntry::name).containsExactly("healthy");
     }
 
     @Test
@@ -93,12 +92,16 @@ class DbeaverReaderTest {
                 .and().connection("extra").name("extra").inFile("data-sources-team.json").user("u").password("p");
         workspace.write();
 
-        assertThat(reader.read(workspaceRoot)).extracting(CatalogEntry::name).containsExactly("main", "extra");
+        assertThat(reader().read()).extracting(CatalogEntry::name).containsExactly("main", "extra");
     }
 
     @Test
     void missingWorkspaceYieldsNoConnections() {
-        assertThat(reader.read(workspaceRoot.resolve("missing"))).isEmpty();
+        assertThat(new DbeaverReader(Optional.of(workspaceRoot.resolve("missing"))).read()).isEmpty();
+    }
+
+    private DbeaverReader reader() {
+        return new DbeaverReader(Optional.of(workspaceRoot));
     }
 
     @Test

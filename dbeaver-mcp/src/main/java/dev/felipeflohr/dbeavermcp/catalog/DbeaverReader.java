@@ -44,19 +44,27 @@ public class DbeaverReader {
     private final DBeaverDataSource dataSource = new DBeaverDataSourceImpl(JSON);
     private final DBeaverCipher cipher = new DBeaverCipherImpl(JSON);
 
+    private final Optional<Path> workspaceDir;
+
     @Inject
-    McpSettings settings;
+    public DbeaverReader(McpSettings settings) {
+        this(settings.dbeaver().workspaceDir());
+    }
+
+    public DbeaverReader(Optional<Path> workspaceDir) {
+        this.workspaceDir = workspaceDir;
+    }
 
     public List<CatalogEntry> read() {
         try {
-            return read(settings.dbeaver().workspaceDir().orElseGet(() -> DBeaverWorkspaceConfig.ofDefault().getWorkspacePath()));
+            return read(workspaceDir.orElseGet(() -> DBeaverWorkspaceConfig.ofDefault().getWorkspacePath()));
         } catch (DBeaverDataDirectoryUnavailableException e) {
             LOG.warnf("Cannot locate the DBeaver workspace: %s", e.getMessage());
             return List.of();
         }
     }
 
-    List<CatalogEntry> read(Path workspacePath) {
+    private List<CatalogEntry> read(Path workspacePath) {
         List<DBeaverProject> projects;
         try {
             projects = workspace.getProjects(new DBeaverWorkspaceConfig(workspacePath));

@@ -32,7 +32,7 @@ public class DriverCatalog {
         this(defaultConfig(settings), settings.dbeaver().home().or(DriverCatalog::detectInstallation));
     }
 
-    DriverCatalog(Path driversFile, Path driversHome, Optional<Path> home) {
+    public DriverCatalog(Path driversFile, Path driversHome, Optional<Path> home) {
         this(new DBeaverDriverConfig(driversFile, driversHome), home);
     }
 

@@ -54,6 +54,7 @@ public final class DbeaverDriversFixture {
 
     public DbeaverDriversFixture write() {
         try {
+            Files.createDirectories(root);
             writePlugins();
             writeDriversFile();
             Files.createDirectories(driversHome());

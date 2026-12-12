@@ -19,7 +19,7 @@ public final class FakeDriverSources {
 
             public class %s implements java.sql.Driver {
                 public Connection connect(String url, Properties info) throws SQLException {
-                    throw new SQLException("fake driver never connects");
+                    %s
                 }
                 public boolean acceptsURL(String url) { return url.startsWith("jdbc:fake:"); }
                 public DriverPropertyInfo[] getPropertyInfo(String url, Properties info) { return new DriverPropertyInfo[0]; }
@@ -29,6 +29,9 @@ public final class FakeDriverSources {
                 public Logger getParentLogger() throws SQLFeatureNotSupportedException { throw new SQLFeatureNotSupportedException(); }
             }
             """;
+
+    private static final String REFUSED_CONNECT = "throw new SQLException(\"fake driver never connects\");";
+    private static final String TRAPPED_CONNECT = "throw new IllegalStateException(\"connect must not be called\");";
 
     private static final String VALUE_SOURCE = """
             package com.example.fake;
@@ -52,8 +55,16 @@ public final class FakeDriverSources {
         return Map.of(className, driverSource(className));
     }
 
+    public static String trappingDriver(String className) {
+        return driverSource(className, TRAPPED_CONNECT);
+    }
+
     private static String driverSource(String className) {
+        return driverSource(className, REFUSED_CONNECT);
+    }
+
+    private static String driverSource(String className, String connectBody) {
         int lastDot = className.lastIndexOf('.');
-        return DRIVER_TEMPLATE.formatted(className.substring(0, lastDot), className.substring(lastDot + 1));
+        return DRIVER_TEMPLATE.formatted(className.substring(0, lastDot), className.substring(lastDot + 1), connectBody);
     }
 }

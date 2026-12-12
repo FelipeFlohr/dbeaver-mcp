@@ -63,6 +63,13 @@ class ConnectionUrlsTest {
     }
 
     @Test
+    void officialDatabaseWithoutDbeaverTemplateUsesTheEmbeddedTemplate() throws UnresolvedUrlException {
+        CatalogEntry entry = entry("postgresql", "postgres-jdbc", null, "db", null, "app", Map.of());
+
+        assertThat(urls.resolve(entry, noDrivers())).isEqualTo("jdbc:postgresql://db:5432/app");
+    }
+
+    @Test
     void noUrlAndNoTemplateIsUnresolved() {
         CatalogEntry entry = entry("mysql", "mysql8", null, "db", "3306", "shop", Map.of());
 

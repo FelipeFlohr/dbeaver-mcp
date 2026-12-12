@@ -29,7 +29,7 @@ public class DatabaseFolders {
         this(settings.installDir());
     }
 
-    DatabaseFolders(Optional<Path> installDir) {
+    public DatabaseFolders(Optional<Path> installDir) {
         this.databasesRoot = installDir.map(dir -> dir.resolve(DATABASES));
         databasesRoot.ifPresent(DatabaseFolders::warnAboutGenericProviderFolder);
     }
