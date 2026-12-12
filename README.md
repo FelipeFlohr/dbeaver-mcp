@@ -49,7 +49,8 @@ What this does **not** cover:
 - **SSH host keys are accepted without checking**, as DBeaver does by default. A machine that can impersonate your SSH
   server could see the traffic.
 
-The server reads scripts and drivers only from its own installation folder, never from the folder the AI tool runs in.
+The server reads scripts and override jars only from its own installation folder, never from the folder the AI tool
+runs in.
 
 ## Installation
 
@@ -64,8 +65,9 @@ The server reads scripts and drivers only from its own installation folder, neve
      bin/dbeaver-mcp.cmd    the command for Windows
      runtime/               the bundled Java runtime
      app/                   the server
-     databases/             scripts and drivers for other databases (empty at first)
+     databases/             scripts and drivers for other databases (only a README at first)
      examples/              ready-made scripts for MySQL and SQLite
+     README.md, LICENSE
    ```
 
 3. Configure your AI tool with the command in `bin/` (next section).
@@ -256,8 +258,11 @@ one result per statement, in order. A failing statement does not stop the others
 
 - `truncated: true` means the statement had more rows than `rowLimit`. The AI can call again with a larger `maxRows`
   (up to 5000), or narrow the query with `WHERE`, aggregates or its own `LIMIT`/`FETCH FIRST`.
-- `error.kind` is `REJECTED` when a guard refused the statement (`rejectedBy` is `LEXICAL` or `SYNTAX`), or what the
-  database answered: `UNKNOWN_IDENTIFIER`, `PERMISSION`, `TIMEOUT` or `OTHER`.
+- `error.kind` is `REJECTED` when a guard refused the statement (`rejectedBy` is `LEXICAL` or `SYNTAX`), `CONNECTION`
+  when the server could not connect (wrong password, unreachable host, an SSH hop that failed), or what the database
+  answered: `UNKNOWN_IDENTIFIER`, `PERMISSION`, `TIMEOUT` or `OTHER`.
+- A problem with the request itself (an unknown or unavailable connection, more than 50 statements, `maxRows` outside
+  1 to 5000) comes back as a tool error with a message, without `results`.
 - Dates and times are ISO-8601 strings; binary values are Base64.
 
 ## Options
@@ -269,7 +274,7 @@ On Windows, use the environment variable for any value with a space.
 | Option                                  | Default                                        | Meaning                                   |
 |-----------------------------------------|------------------------------------------------|-------------------------------------------|
 | `dbeavermcp.dbeaver.workspace-dir`      | DBeaver's workspace (below)                    | DBeaver workspace folder                  |
-| `dbeavermcp.dbeaver.drivers-file`       | `<workspace>/.metadata/.config/drivers.xml`    | DBeaver's driver settings                 |
+| `dbeavermcp.dbeaver.drivers-file`       | `.metadata/.config/drivers.xml` in the workspace | DBeaver's driver settings                 |
 | `dbeavermcp.dbeaver.drivers-home`       | `DBeaverData/drivers`                          | Where DBeaver keeps downloaded drivers    |
 | `dbeavermcp.dbeaver.home`               | detected                                       | DBeaver's installation folder             |
 | `dbeavermcp.query.default-max-rows`     | `200`                                          | `maxRows` when the AI does not send one   |
@@ -289,8 +294,8 @@ The server writes its log to stderr; most AI tools show it in their MCP logs.
 
 Connections are read from every project in the workspace, not only `General`. When a connection's name is unique,
 `connectionName` is that name. When two projects have a connection with the same name, the listing shows
-`<project>/<connection>` (for example `Billing/production`), and that is the name to use. `<project>/<connection>`
-is always accepted.
+`<project>/<connection>` (for example `Billing/production`), and that is the name to use. If one project has two
+connections with the same name, each is listed as `<project>/<connection> [<id>]`, with DBeaver's connection id.
 
 ## SSH
 
@@ -315,7 +320,7 @@ Any database with a JDBC driver works with a `dialect.groovy` script in `databas
 `databases/<provider>/<driver>/`) inside the installation folder. The script says what is read-only for that
 database: functions to forbid, driver settings to force, how to convert values. The driver jar can come from DBeaver or
 sit in the same folder. Ready-made MySQL and SQLite scripts come in the zip's `examples/` folder, and the guide is in
-[docs/dialects.md](docs/dialects.md).
+[docs/dialects.md](https://github.com/FelipeFlohr/dbeaver-mcp/blob/master/docs/dialects.md).
 
 ## Migrating from version 1
 
@@ -325,8 +330,12 @@ Version 2 replaces the Spring Boot server that downloaded a Java runtime on firs
   (Windows) instead of `run.sh`/`run.bat`, then delete the old folder. Java now comes inside the zip.
 - **The path options change.** `--dbeavermcp.dbeaver.config.data-sources-file-path` and
   `--dbeavermcp.dbeaver.config.credentials-config-file-path` are gone: the server reads every project of the
-  workspace, so give the workspace folder with `--dbeavermcp.dbeaver.workspace-dir` if it is not in the standard place.
-- **Tool names stay the same**, and so do the arguments `connectionName`, `statements` and `timeoutInSeconds`, so
+  workspace, so give the workspace folder with `--dbeavermcp.dbeaver.workspace-dir` if it is not in the standard place
+  (DBeaver's `drivers.xml` is then read from that workspace too).
+- **The cipher options are gone.** `dbeavermcp.dbeaver.cipher.key` and `dbeavermcp.dbeaver.cipher.iv` were removed:
+  credentials are always decrypted with DBeaver's own key.
+- **`get_table_columns_from_jpa_entity` is removed.** Only `list_available_connections` and `query` remain.
+- **Those two tool names stay the same**, and so do the arguments `connectionName`, `statements` and `timeoutInSeconds`, so
   prompts keep working; `maxRows` is new. Results are now compact: columns once and rows
   as lists, with `truncated` when the row limit cut them.
 - **SSH key and agent connections, and every DBeaver project**, which version 1 skipped, now appear in the listing.
@@ -342,8 +351,9 @@ cd dbeaver-mcp
 ```
 
 The tests start databases and SSH servers with Testcontainers, so Docker must be running. To build a zip for your
-system: `./mvnw package -DskipTests`, then `distribution/package.sh <version> <system> <architecture>` (or
-`distribution\package.ps1` on Windows); the zip lands in `target/dist/`.
+system, run `./mvnw package -DskipTests` in `dbeaver-mcp/`, then, from the repository root,
+`distribution/package.sh <version> <system> <architecture>` (or `distribution\package.ps1` on Windows); the zip lands
+in `target/dist/` at the repository root.
 
 ## License
 

@@ -83,7 +83,11 @@ public class DriverCatalog {
 
     private static DBeaverDriverConfig defaultConfig(McpSettings settings) {
         DBeaverDriverConfig config = DBeaverDriverConfig.ofDefault();
-        settings.dbeaver().driversFile().ifPresent(config::setDriversFilePath);
+        config.setDriversFilePath(DriversFileLocation.resolve(
+                settings.dbeaver().driversFile(),
+                settings.dbeaver().workspaceDir(),
+                config.getDriversFilePath()
+        ));
         settings.dbeaver().driversHome().ifPresent(config::setDriversHomePath);
         return config;
     }

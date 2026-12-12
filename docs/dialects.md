@@ -30,10 +30,14 @@ dbeaver-mcp/
 ```
 
 - `<provider>/<driver>/` is looked up first. When it does not exist, `<provider>/` is used.
+- **Only one folder is used, whole.** When `<provider>/<driver>/` exists, `<provider>/` is ignored for that driver,
+  even if the driver folder holds only jars and the script sits in the provider folder. Put a driver's script and jars
+  in the same folder. This matters most for PostgreSQL, Oracle and Firebird: a jar dropped in
+  `databases/postgresql/postgres-jdbc/` makes a `databases/postgresql/dialect.groovy` stop applying to that driver.
 - **`generic` always needs the driver folder.** DBeaver's `generic` provider covers dozens of unrelated databases
   (SQLite, DuckDB, H2...), so `databases/generic/dialect.groovy` would apply to all of them. DBeaver MCP ignores a
   script placed there and logs a warning; use `databases/generic/<driver>/dialect.groovy`.
-- The script and the jars are independent: a folder may hold only a script, only jars, or both.
+- Within that folder the script and the jars are optional: it may hold only a script, only jars, or both.
 - A changed script is picked up on the next call; no restart needed.
 
 ## 2. Finding the provider and the driver
@@ -63,7 +67,8 @@ The script must end by returning an instance of a class that extends `GenericDia
 connection available with only the protections every database gets:
 
 - the lexical guard (one statement, starting with `SELECT`, `WITH`, `EXPLAIN`, `SHOW` or `VALUES`);
-- the syntax guard (no writes, no locking clauses, no transaction control), when the parser understands the SQL;
+- the syntax guard (no writes, no locking clauses, no transaction control). A statement the SQL parser cannot read is
+  rejected (`rejectedBy: SYNTAX`), so vendor syntax the parser does not know is refused; a script cannot relax this;
 - the JDBC read-only flag, the rollback after every statement, the timeout and the row limit.
 
 The JDBC read-only flag is a hint: some drivers ignore it. **Making the database refuse writes is the script's job**,
@@ -75,7 +80,7 @@ The driver's class name comes from DBeaver's driver definition; the script does 
 ## 4. What a script can override
 
 Each method has a safe default; override only what your database needs. The parameter and return types are those of
-`dev.felipeflohr.dbpeek.api.Dialect`.
+`dev.felipeflohr.dbpeek.api.Dialect`, except `tunnelUrl`, which comes from `GenericDialectScript`.
 
 ### `forbiddenFunctions()`: functions the syntax guard rejects
 
@@ -118,7 +123,9 @@ void beginReadOnlyTransaction(Connection connection) {
 
 ### `normalizeValue(Object, Column, Connection)`: converting driver types to JSON-friendly values
 
-Called for every value. Return the value unchanged unless the driver returns something awkward. The script can use the
+Called for every value. Standard JDBC types arrive already converted: `Timestamp` as `LocalDateTime`, `Date` as
+`LocalDate`, `Time` as `LocalTime`, `Clob` and `SQLXML` as `String`, `Blob` as `byte[]`; whatever the method returns
+that is not a number, string, boolean, date or byte array is turned into a string. Return the value unchanged unless the driver returns something awkward. The script can use the
 driver's own classes, because it is compiled with the driver's jars. From the MySQL example (a `YEAR` column arrives as
 a date):
 
@@ -169,17 +176,18 @@ returns the rewritten URL:
 
 ```groovy
 Optional<String> tunnelUrl(String originalUrl, String localHost, int localPort) {
-    Optional.of(originalUrl.replaceFirst('//[^/;]+', "//${localHost}:${localPort}"))
+    String rewritten = originalUrl.replaceFirst('//[^/;]+', "//${localHost}:${localPort}")
+    rewritten == originalUrl ? Optional.empty() : Optional.of(rewritten)
 }
 ```
 
-Return `Optional.empty()` (the default) to keep the connection unavailable rather than risk connecting around the
-tunnel.
+Never return a URL that still points at the database's own address: DBeaver MCP would connect around the tunnel.
+Return `Optional.empty()` (the default) when the URL cannot be rewritten; the connection then stays unavailable.
 
 ## 5. Replacing an official database
 
 A `dialect.groovy` in `databases/postgresql/`, `databases/oracle/` or `databases/jaybird/` (Firebird; DBeaver's
-`generic` Firebird drivers use `databases/generic/firebird_jaybird/`) replaces the bundled dialect for those
+`generic` Firebird drivers use `databases/generic/firebird_jaybird/` and `databases/generic/firebird_jaybird3/`) replaces the bundled dialect for those
 connections; the server logs a warning when it happens.
 
 **A replacing script starts from the generic defaults, not from the bundled dialect.** Every method it does not
@@ -247,7 +255,7 @@ Each driver gets its own class loader, so two versions of the same driver never 
 
 ## 7. When the script is wrong
 
-A script that does not compile, throws while loading, or returns something that is not a `GenericDialectScript`
+A script that does not compile, throws while loading, or returns something that is not a dialect
 makes its connections unavailable with `unavailableReason: SCRIPT_ERROR`, and `detail` holds the script's path and the
 error with its line number. Other connections are not affected. Fix the file and list the connections again.
 
@@ -265,5 +273,7 @@ error with its line number. Other connections are not affected. Fix the file and
 6. Check the forced settings: if your script sets `connectionProperties`, confirm that a write fails even when you
    connect outside DBeaver MCP with those same properties.
 
-For a dialect you want to keep, the `DialectContractTest` in `dbpeek-testkit` runs the same adversarial suite the
-official dialects pass against a real database.
+The official dialects pass an adversarial suite, `DialectContractTest` in `dbpeek-testkit`, against real databases.
+Running it on a script is possible but not packaged yet: it needs a Java test project that evaluates the script with
+DBeaver MCP's classes on the classpath, a `DatabaseFixture` for your database and an override of `driver()`. Until
+then, steps 5 and 6 above are the check.
