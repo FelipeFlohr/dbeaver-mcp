@@ -37,7 +37,7 @@ public interface McpSettings {
         int maxRowsCeiling();
 
         @WithDefault("30")
-        int defaultTimeoutSeconds();
+        int timeoutSeconds();
 
         @WithDefault("50")
         int maxStatements();

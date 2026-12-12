@@ -84,7 +84,7 @@ Also discarded, in earlier discussions:
 - **Another language / ODBC / "universal driver".** JDBC is already the universal driver; DBeaver is Java and its connections are JDBC URLs; the libraries are already in Java.
 - **Declarative descriptor (YAML) for community databases.** Does not cover conversion of exotic types, which is a requirement.
 - **JAR plugin via `ServiceLoader`.** Requires the author to build; Groovy delivers the same power with a single file.
-- **Skill / CLI instead of MCP.** The criticisms of MCP are about the context cost of servers with dozens of tools; here there are two. A process that stays up reuses the SSH tunnel and connections, and the MCP works in more clients.
+- **Skill / CLI instead of MCP.** The criticisms of MCP are about the context cost of servers with dozens of tools; here there are two. The MCP works in more clients.
 
 ## 5. Databases
 
@@ -212,12 +212,12 @@ Two tools **(decided)**. Names kept from the current version so as not to break 
 Input:
 - `connectionName`: name of the connection.
 - `statements`: list of SQL commands **(decided: several per call)**.
-- `timeoutInSeconds` (optional): default 30 (`dbpeek`'s default).
+- `timeoutInSeconds` (optional): time limit for the whole call, connecting included; default 30 seconds, which is also the maximum **(decided by Felipe)**. The limit is configurable (`dbeavermcp.query.timeout-seconds`); the agent may only lower it.
 - `maxRows` (optional): default **200** per command **(decided)**; the agent may raise it up to a configurable ceiling **(decided)**. Default ceiling value: 5000 **(design choice)**.
 
 Behavior:
 - Each command runs isolated in `dbpeek` (its own read-only transaction and rollback). A command with an error does not prevent the others.
-- The connection (and the SSH tunnel) is opened on the first query and reused on the following ones; automatic reconnection if it drops. The idle policy is left to the builder.
+- Each call opens its own connection (and SSH tunnel), runs its commands and closes both before answering, even when a command fails **(decided by Felipe)**. No connection is kept open between calls or reused. Commands still waiting when the time limit runs out are not run and report a `TIMEOUT` error.
 
 Output (per command, in the order received), compact:
 
@@ -258,7 +258,7 @@ dbeaver-mcp/
 
 - The `databases/` folder is located **from the installation directory** (where the executable/application is), **never from the PWD** **(design choice, accepted by Felipe)**. The MCP client starts the process from the open project; reading from the PWD would let any repository inject scripts.
 - The paths of DBeaver's files (`data-sources.json`, `credentials-config.json`, `drivers.xml`, drivers folder, DBeaver installation folder) remain overridable by command-line argument, as today, with `dbeaver-config`'s per-operating-system defaults.
-- Limits (`maxRows` ceiling, default timeout) are also configurable by argument **(design choice)**.
+- Limits (`maxRows` ceiling, call time limit) are also configurable by argument **(design choice)**.
 
 ### 9.2 Distribution
 
@@ -281,7 +281,7 @@ dbeaver-mcp/
 ## 11. SSH
 
 - Full support **(decided)**: password; private key with and without passphrase; SSH agent; jump servers (one or more hops).
-- Tunnel opened on the first query to the connection and reused.
+- Tunnel opened for each call and closed at its end, like the connection (section 8.2); connecting to the SSH servers counts against the call time limit.
 - **URL with tunnel** **(design choice)**: the MCP rebuilds the JDBC URL pointing to the tunnel's local port from the connection's `host`/`port`/`database` fields and the driver's URL template in DBeaver (`sampleUrl` of `drivers.xml`/`plugin.xml`), as DBeaver itself does. Connections configured with a manual URL use host/port substitution in the URL. The scripts' base class has an overridable method for formats that neither approach covers. The current function (`JdbcUrlUtils`, a single regex) is not suitable: it fails on Oracle `@host:port:SID` and Firebird `host/port:path`.
 - **(to verify)** Which key formats the SSH library accepts (OpenSSH, PEM, PuTTY `.ppk`) and how the SSH agent works on Windows (OpenSSH agent via named pipe, Pageant). The choice of library (the current one uses `com.github.mwiede:jsch`; Apache MINA SSHD is the alternative) is left to the builder, based on this verification.
 - A tunnel failure affects only that connection and comes back as an error in the query.

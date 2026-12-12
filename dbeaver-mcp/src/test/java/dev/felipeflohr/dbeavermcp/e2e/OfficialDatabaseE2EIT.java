@@ -97,6 +97,15 @@ abstract class OfficialDatabaseE2EIT {
     }
 
     @Test
+    void statementsAfterTheTimeLimitAreNotRun() {
+        ToolResult result = support.query(List.of(database().slowQuery(), COUNT_ITEMS), 1, null);
+
+        assertThat(result.errorKind(0)).isEqualTo("TIMEOUT");
+        assertThat(result.errorKind(1)).isEqualTo("TIMEOUT");
+        assertThat(result.result(1).path("error").path("message").asString()).contains("Not run");
+    }
+
+    @Test
     void limitAndTruncation() {
         JsonNode rows = support.query(List.of("SELECT id FROM e2e_items ORDER BY id"), null, 10).result(0);
 

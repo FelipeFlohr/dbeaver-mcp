@@ -4,6 +4,7 @@ import dev.felipeflohr.dbeavermcp.catalog.SshSettings;
 import dev.felipeflohr.dbeavermcp.ssh.SshTunnel;
 import dev.felipeflohr.dbeavermcp.ssh.SshTunnelException;
 import dev.felipeflohr.dbeavermcp.ssh.SshTunnels;
+import dev.felipeflohr.dbeavermcp.time.Deadline;
 import dev.felipeflohr.dbeavermcp.url.HostAndPort;
 
 import java.time.Duration;
@@ -16,6 +17,7 @@ public final class FakeTunnels extends SshTunnels {
     private static final int FIRST_LOCAL_PORT = 41000;
 
     private final List<FakeTunnel> opened = new CopyOnWriteArrayList<>();
+    private final List<Deadline> deadlines = new CopyOnWriteArrayList<>();
     private final AtomicInteger nextPort = new AtomicInteger(FIRST_LOCAL_PORT);
     private volatile SshTunnelException failure;
 
@@ -24,7 +26,8 @@ public final class FakeTunnels extends SshTunnels {
     }
 
     @Override
-    public SshTunnel open(SshSettings settings, String targetHost, int targetPort) throws SshTunnelException {
+    public SshTunnel open(SshSettings settings, String targetHost, int targetPort, Deadline deadline) throws SshTunnelException {
+        deadlines.add(deadline);
         if (failure != null) {
             throw failure;
         }
@@ -35,6 +38,10 @@ public final class FakeTunnels extends SshTunnels {
 
     public void failWith(SshTunnelException exception) {
         failure = exception;
+    }
+
+    public List<Deadline> deadlines() {
+        return List.copyOf(deadlines);
     }
 
     public List<FakeTunnel> opened() {

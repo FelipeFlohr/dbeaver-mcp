@@ -8,6 +8,7 @@ import dev.felipeflohr.dbeavermcp.catalog.SshSettings;
 import dev.felipeflohr.dbeavermcp.ssh.SshContainers.SshEndpoint;
 import dev.felipeflohr.dbeavermcp.ssh.SshTunnelException.Reason;
 import dev.felipeflohr.dbeavermcp.testsupport.FakeAgents;
+import dev.felipeflohr.dbeavermcp.time.Deadline;
 import dev.felipeflohr.dbeavermcp.url.HostAndPort;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -42,6 +43,8 @@ import static org.assertj.core.api.Assumptions.assumeThat;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SshTunnelsIT {
+
+    private static final Duration TIME_LIMIT = Duration.ofSeconds(30);
 
     private final SshTunnels tunnels = new SshTunnels(Duration.ofSeconds(15), FakeAgents.none());
     private SshContainers containers;
@@ -83,7 +86,7 @@ class SshTunnelsIT {
     void puttyPpkKeyIsReadOrRejectedWithAClearMessage() {
         SshHop hop = bastion(key("rsa.ppk", PASSPHRASE));
 
-        assertThatThrownBy(() -> tunnels.open(settings(hop), EDGE_DATABASE_HOST, DATABASE_PORT))
+        assertThatThrownBy(() -> tunnels.open(settings(hop), EDGE_DATABASE_HOST, DATABASE_PORT, Deadline.after(TIME_LIMIT)))
                 .isInstanceOfSatisfying(SshTunnelException.class, e -> {
                     assertThat(e.reason()).isEqualTo(Reason.KEY);
                     assertThat(e.hopIndex()).isZero();
@@ -97,7 +100,7 @@ class SshTunnelsIT {
     void wrongPasswordNamesTheFailingHop() {
         SshHop inner = new SshHop(INNER_HOST, SSH_PORT, USER, password("not-the-password"));
 
-        assertThatThrownBy(() -> tunnels.open(settings(bastion(password(PASSWORD)), inner), INTERNAL_DATABASE_HOST, DATABASE_PORT))
+        assertThatThrownBy(() -> tunnels.open(settings(bastion(password(PASSWORD)), inner), INTERNAL_DATABASE_HOST, DATABASE_PORT, Deadline.after(TIME_LIMIT)))
                 .isInstanceOfSatisfying(SshTunnelException.class, e -> {
                     assertThat(e.reason()).as(e.getMessage()).isEqualTo(Reason.AUTHENTICATION);
                     assertThat(e.hopIndex()).isEqualTo(1);
@@ -110,7 +113,7 @@ class SshTunnelsIT {
     void wrongPassphraseIsReportedAsKeyProblem() {
         SshHop hop = bastion(key("rsa_openssh", "not-the-passphrase"));
 
-        assertThatThrownBy(() -> tunnels.open(settings(hop), EDGE_DATABASE_HOST, DATABASE_PORT))
+        assertThatThrownBy(() -> tunnels.open(settings(hop), EDGE_DATABASE_HOST, DATABASE_PORT, Deadline.after(TIME_LIMIT)))
                 .isInstanceOfSatisfying(SshTunnelException.class, e -> assertThat(e.reason()).isEqualTo(Reason.KEY))
                 .hasMessageContaining("rsa_openssh")
                 .hasMessageNotContaining("not-the-passphrase");
@@ -135,14 +138,14 @@ class SshTunnelsIT {
         SshEndpoint endpoint = containers.noForwarding();
         SshHop hop = new SshHop(endpoint.host(), endpoint.port(), USER, password(PASSWORD));
 
-        assertThatThrownBy(() -> tunnels.open(settings(hop), EDGE_DATABASE_HOST, DATABASE_PORT))
+        assertThatThrownBy(() -> tunnels.open(settings(hop), EDGE_DATABASE_HOST, DATABASE_PORT, Deadline.after(TIME_LIMIT)))
                 .isInstanceOfSatisfying(SshTunnelException.class, e -> assertThat(e.reason()).isEqualTo(Reason.FORWARDING_REFUSED))
                 .hasMessageContaining(EDGE_DATABASE_HOST + ":" + DATABASE_PORT);
     }
 
     @Test
     void localPortIsBoundToLoopbackOnly() throws Exception {
-        try (SshTunnel tunnel = tunnels.open(settings(bastion(password(PASSWORD))), EDGE_DATABASE_HOST, DATABASE_PORT)) {
+        try (SshTunnel tunnel = tunnels.open(settings(bastion(password(PASSWORD))), EDGE_DATABASE_HOST, DATABASE_PORT, Deadline.after(TIME_LIMIT))) {
             HostAndPort local = tunnel.localEndpoint();
             Optional<InetAddress> outside = nonLoopbackAddress();
             assumeThat(outside).isPresent();
@@ -154,7 +157,7 @@ class SshTunnelsIT {
 
     @Test
     void closeReleasesTheLocalPort() throws Exception {
-        SshTunnel tunnel = tunnels.open(settings(bastion(password(PASSWORD))), EDGE_DATABASE_HOST, DATABASE_PORT);
+        SshTunnel tunnel = tunnels.open(settings(bastion(password(PASSWORD))), EDGE_DATABASE_HOST, DATABASE_PORT, Deadline.after(TIME_LIMIT));
         int port = tunnel.localEndpoint().port();
         assertThat(tunnel.isOpen()).isTrue();
 
@@ -168,7 +171,7 @@ class SshTunnelsIT {
 
     @Test
     void databaseTheBastionCannotReachIsANetworkFailure() {
-        assertThatThrownBy(() -> tunnels.open(settings(bastion(password(PASSWORD))), INTERNAL_DATABASE_HOST, DATABASE_PORT))
+        assertThatThrownBy(() -> tunnels.open(settings(bastion(password(PASSWORD))), INTERNAL_DATABASE_HOST, DATABASE_PORT, Deadline.after(TIME_LIMIT)))
                 .isInstanceOfSatisfying(SshTunnelException.class, e -> assertThat(e.reason()).isEqualTo(Reason.NETWORK))
                 .hasMessageContaining("cannot reach " + INTERNAL_DATABASE_HOST + ":" + DATABASE_PORT);
     }
@@ -181,7 +184,7 @@ class SshTunnelsIT {
         }
         SshHop hop = new SshHop("127.0.0.1", closedPort, USER, password(PASSWORD));
 
-        assertThatThrownBy(() -> tunnels.open(settings(hop), EDGE_DATABASE_HOST, DATABASE_PORT))
+        assertThatThrownBy(() -> tunnels.open(settings(hop), EDGE_DATABASE_HOST, DATABASE_PORT, Deadline.after(TIME_LIMIT)))
                 .isInstanceOfSatisfying(SshTunnelException.class, e -> assertThat(e.reason()).isEqualTo(Reason.NETWORK))
                 .hasMessageContaining("tunnel@127.0.0.1:" + closedPort);
     }
@@ -191,7 +194,7 @@ class SshTunnelsIT {
     }
 
     private void assertSelectOneThrough(SshSettings settings, String databaseHost) throws Exception {
-        try (SshTunnel tunnel = tunnels.open(settings, databaseHost, DATABASE_PORT)) {
+        try (SshTunnel tunnel = tunnels.open(settings, databaseHost, DATABASE_PORT, Deadline.after(TIME_LIMIT))) {
             HostAndPort local = tunnel.localEndpoint();
             assertThat(containers.selectOne(local.host(), local.port())).isEqualTo(1);
         }

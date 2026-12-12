@@ -30,6 +30,7 @@ public final class FakeJdbc implements Driver {
     private final AtomicInteger runningStatements = new AtomicInteger();
     private final AtomicInteger mostConcurrentStatements = new AtomicInteger();
     private volatile Duration statementDuration = Duration.ZERO;
+    private volatile Duration connectDuration = Duration.ZERO;
     private final AtomicInteger connectAttempts = new AtomicInteger();
     private volatile boolean newConnectionsBroken;
     private volatile RuntimeException connectFailure;
@@ -48,6 +49,11 @@ public final class FakeJdbc implements Driver {
 
     public FakeJdbc slowStatements(Duration duration) {
         statementDuration = duration;
+        return this;
+    }
+
+    public FakeJdbc slowConnect(Duration duration) {
+        connectDuration = duration;
         return this;
     }
 
@@ -81,6 +87,10 @@ public final class FakeJdbc implements Driver {
         return connections.size();
     }
 
+    public long connectionsStillOpen() {
+        return connections.stream().filter(connection -> !connection.closed).count();
+    }
+
     public int mostConcurrentStatements() {
         return mostConcurrentStatements.get();
     }
@@ -98,6 +108,7 @@ public final class FakeJdbc implements Driver {
         if (refusingConnections) {
             throw new SQLException("connection refused", "08001");
         }
+        pause(connectDuration);
         FakeConnection connection = new FakeConnection();
         connection.broken = newConnectionsBroken;
         connections.add(connection);
@@ -149,6 +160,15 @@ public final class FakeJdbc implements Driver {
             throw new SQLException("interrupted", e);
         } finally {
             runningStatements.decrementAndGet();
+        }
+    }
+
+    private static void pause(Duration duration) throws SQLException {
+        try {
+            Thread.sleep(duration.toMillis());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new SQLException("interrupted", e);
         }
     }
 

@@ -10,6 +10,7 @@ import dev.felipeflohr.dbeavermcp.testsupport.FakeTunnels;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -23,13 +24,13 @@ class QueryServiceTest {
     private static final String MANY_NUMBERS = "SELECT n FROM many_numbers";
 
     private final FakeJdbc driver = new FakeJdbc().answerNumbers(NUMBERS, 3).answerNumbers(MANY_NUMBERS, 6000);
-    private final ConnectionPool pool = new ConnectionPool(new FakeTunnels());
-    private final QueryService service = new QueryService(pool, TestQuerySettings.defaults());
+    private final PerCallConnections connections = new PerCallConnections(new FakeTunnels());
+    private final QueryService service = new QueryService(connections, TestQuerySettings.defaults());
     private final ResolvedConnection connection = FakeConnections.available(driver);
 
     @AfterEach
-    void closePool() {
-        pool.close();
+    void closeConnections() {
+        connections.close();
     }
 
     @Test
@@ -99,6 +100,43 @@ class QueryServiceTest {
     }
 
     @Test
+    void timeoutAboveTheConfiguredLimitIsAToolError() {
+        assertThatThrownBy(() -> service.execute(connection, List.of(NUMBERS), 31, null))
+                .isInstanceOf(QueryRequestException.class)
+                .hasMessageContaining("timeoutInSeconds")
+                .hasMessageContaining("30");
+    }
+
+    @Test
+    void configuredLimitCanBeRaised() throws QueryRequestException {
+        QueryService patient = new QueryService(connections, TestQuerySettings.defaults().withTimeoutSeconds(120));
+
+        assertThat(patient.execute(connection, List.of(NUMBERS), 120, null).results().getFirst()).isInstanceOf(Rows.class);
+    }
+
+    @Test
+    void statementsLeftWhenTheTimeLimitRunsOutAreNotRun() throws QueryRequestException {
+        driver.slowStatements(Duration.ofMillis(600));
+        QueryService strict = new QueryService(connections, TestQuerySettings.defaults().withTimeoutSeconds(1));
+
+        QueryResponse response = strict.execute(connection, List.of(NUMBERS, NUMBERS, NUMBERS), null, null);
+
+        assertThat(response.results().getFirst()).isInstanceOf(Rows.class);
+        Failure notRun = (Failure) response.results().get(2);
+        assertThat(notRun.kind()).isEqualTo("TIMEOUT");
+        assertThat(notRun.message()).contains("1-second");
+    }
+
+    @Test
+    void everyCallOpensAndClosesItsOwnConnection() throws QueryRequestException {
+        service.execute(connection, List.of(NUMBERS, NUMBERS), null, null);
+        service.execute(connection, List.of(NUMBERS), null, null);
+
+        assertThat(driver.connectionsOpened()).isEqualTo(2);
+        assertThat(driver.connectionsStillOpen()).isZero();
+    }
+
+    @Test
     void tooManyStatementsIsAToolError() {
         assertThatThrownBy(() -> service.execute(connection, Collections.nCopies(51, NUMBERS), null, null))
                 .isInstanceOf(QueryRequestException.class)
@@ -131,17 +169,6 @@ class QueryServiceTest {
 
         assertThat(response.results()).allSatisfy(result -> assertThat(((Failure) result).kind()).isEqualTo("CONNECTION"));
         assertThat(driver.connectAttempts()).isEqualTo(1);
-    }
-
-    @Test
-    void connectionLostMidwayIsReopenedOnceAndTheRestOfTheBatchFailsFast() throws QueryRequestException {
-        service.execute(connection, List.of(NUMBERS), null, null);
-        driver.refuseConnections();
-
-        QueryResponse response = service.execute(connection, List.of(NUMBERS, NUMBERS, NUMBERS), null, null);
-
-        assertThat(response.results()).allSatisfy(result -> assertThat(((Failure) result).kind()).isEqualTo("CONNECTION"));
-        assertThat(driver.connectAttempts()).isEqualTo(2);
     }
 
     @Test
