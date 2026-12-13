@@ -22,5 +22,5 @@ Ready-made scripts for MySQL and SQLite are in the `examples/` folder next to th
 `examples/databases/mysql/` to `databases/mysql/`, or `examples/databases/sqlite/` to
 `databases/generic/sqlite_jdbc/`.
 
-How to write your own: `docs/dialects.md` in the DBeaver MCP repository
-(https://github.com/FelipeFlohr/dbeaver-mcp/blob/master/docs/dialects.md).
+How to write your own: `DIALECTS.md` in the DBeaver MCP repository
+(https://github.com/FelipeFlohr/dbeaver-mcp/blob/master/DIALECTS.md).

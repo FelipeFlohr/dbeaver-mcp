@@ -6,9 +6,9 @@ once, drop it in a folder, and it applies to every DBeaver connection of that da
 
 Two complete examples, compiled and run against real databases by the build, ship in `examples/databases/`:
 
-- [`examples/databases/mysql/dialect.groovy`](../examples/databases/mysql/dialect.groovy): forbidden functions,
+- [`examples/databases/mysql/dialect.groovy`](examples/databases/mysql/dialect.groovy): forbidden functions,
   error classification and a driver-specific value conversion.
-- [`examples/databases/sqlite/dialect.groovy`](../examples/databases/sqlite/dialect.groovy): a forced driver setting
+- [`examples/databases/sqlite/dialect.groovy`](examples/databases/sqlite/dialect.groovy): a forced driver setting
   that opens the database file read-only.
 
 Copy one into the right folder (next section), adjust it, and you are done.

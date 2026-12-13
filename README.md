@@ -322,7 +322,7 @@ Any database with a JDBC driver works with a `dialect.groovy` script in `databas
 `databases/<provider>/<driver>/`) inside the installation folder. The script says what is read-only for that
 database: functions to forbid, driver settings to force, how to convert values. The driver jar can come from DBeaver or
 sit in the same folder. Ready-made MySQL and SQLite scripts come in the zip's `examples/` folder, and the guide is in
-[docs/dialects.md](https://github.com/FelipeFlohr/dbeaver-mcp/blob/master/docs/dialects.md).
+[DIALECTS.md](https://github.com/FelipeFlohr/dbeaver-mcp/blob/master/DIALECTS.md).
 
 ## Migrating from version 1
 

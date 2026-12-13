@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 
 public final class DialectGuide {
 
-    private static final Path GUIDE = Path.of("..", "docs", "dialects.md").toAbsolutePath().normalize();
+    private static final Path GUIDE = Path.of("..", "DIALECTS.md").toAbsolutePath().normalize();
     private static final Pattern GROOVY_BLOCK = Pattern.compile("```groovy\\R(.*?)```", Pattern.DOTALL);
 
     private DialectGuide() {
