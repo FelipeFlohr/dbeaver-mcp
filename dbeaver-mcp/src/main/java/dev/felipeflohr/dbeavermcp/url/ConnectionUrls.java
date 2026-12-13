@@ -73,11 +73,11 @@ public class ConnectionUrls {
     }
 
     private static String build(CatalogEntry entry, DriverDefaults defaults, String host, String port) throws UnresolvedUrlException {
-        if (ORACLE_THIN.equals(qualifiedId(entry))) {
+        if (ORACLE_THIN.equals(entry.qualifiedDriverId())) {
             return oracleUrl(entry, host, port);
         }
         if (defaults.template() == null) {
-            throw new UnresolvedUrlException("Connection " + entry.name() + " has no URL and DBeaver has no URL template for " + qualifiedId(entry));
+            throw new UnresolvedUrlException("Connection " + entry.name() + " has no URL and DBeaver has no URL template for " + entry.qualifiedDriverId());
         }
         try {
             return JdbcUrlTemplate.expand(defaults.template(), variables(entry, host, port));
@@ -107,10 +107,6 @@ public class ConnectionUrls {
 
     private static String portOrDefault(CatalogEntry entry, DriverDefaults defaults) {
         return isBlank(entry.port()) ? defaults.port() : entry.port();
-    }
-
-    private static String qualifiedId(CatalogEntry entry) {
-        return entry.provider() + "/" + entry.driver();
     }
 
     private static void putIfPresent(Map<String, String> variables, String name, String value) {

@@ -4,6 +4,7 @@ import dev.felipeflohr.dbeavermcp.catalog.SshAuth.Agent;
 import dev.felipeflohr.dbeavermcp.catalog.SshHop;
 import dev.felipeflohr.dbeavermcp.catalog.SshSettings;
 import dev.felipeflohr.dbeavermcp.ssh.SshContainers.SshEndpoint;
+import dev.felipeflohr.dbeavermcp.testsupport.Waits;
 import dev.felipeflohr.dbeavermcp.time.Deadline;
 import dev.felipeflohr.dbeavermcp.url.HostAndPort;
 import org.junit.jupiter.api.AfterAll;
@@ -35,6 +36,7 @@ import static org.junit.jupiter.api.condition.OS.MAC;
 class SshAgentIT {
 
     private static final Duration TIME_LIMIT = Duration.ofSeconds(30);
+    private static final Duration SOCKET_WAIT = Duration.ofSeconds(5);
 
     private SshContainers containers;
     private Process agent;
@@ -85,10 +87,7 @@ class SshAgentIT {
         assertThat(agents.connector()).isEmpty();
     }
 
-    private static void waitFor(Path socket) throws InterruptedException {
-        for (int attempt = 0; attempt < 50 && !Files.exists(socket); attempt++) {
-            Thread.sleep(100);
-        }
-        assertThat(socket).exists();
+    private static void waitFor(Path socket) {
+        assertThat(Waits.until(() -> Files.exists(socket), exists -> exists, SOCKET_WAIT)).isTrue();
     }
 }
