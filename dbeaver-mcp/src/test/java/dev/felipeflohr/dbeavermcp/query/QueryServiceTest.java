@@ -22,6 +22,7 @@ class QueryServiceTest {
 
     private static final String NUMBERS = "SELECT n FROM numbers";
     private static final String MANY_NUMBERS = "SELECT n FROM many_numbers";
+    private static final String LONG_TEXT = "SELECT t FROM long_text";
 
     private final FakeJdbc driver = new FakeJdbc().answerNumbers(NUMBERS, 3).answerNumbers(MANY_NUMBERS, 6000);
     private final PerCallConnections connections = new PerCallConnections(new FakeTunnels());
@@ -69,6 +70,24 @@ class QueryServiceTest {
         assertThat(rows.truncated()).isTrue();
         assertThat(rows.rowLimit()).isEqualTo(200);
         assertThat(rows.columns()).containsExactly("n");
+    }
+
+    @Test
+    void valuesLongerThanTheConfiguredLimitAreCutAndCounted() throws QueryRequestException {
+        driver.answer(LONG_TEXT, List.of("t"), List.of(List.of("abcdefghij"), List.of("abc"), List.of("klmnopqrst")));
+        QueryService strict = new QueryService(connections, TestQuerySettings.defaults().withMaxValueLength(5));
+
+        Rows rows = (Rows) strict.execute(connection, List.of(LONG_TEXT), null, null).results().getFirst();
+
+        assertThat(rows.rows()).containsExactly(List.of("abcde"), List.of("abc"), List.of("klmno"));
+        assertThat(rows.truncatedValues()).isEqualTo(2);
+    }
+
+    @Test
+    void rowsWithoutCutValuesDoNotReportTruncatedValues() throws QueryRequestException {
+        Rows rows = (Rows) service.execute(connection, List.of(NUMBERS), null, null).results().getFirst();
+
+        assertThat(rows.truncatedValues()).isNull();
     }
 
     @Test

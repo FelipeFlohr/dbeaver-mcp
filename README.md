@@ -266,6 +266,8 @@ the others:
 - A problem with the request itself (an unknown or unavailable connection, more than 50 statements, `maxRows` outside
   1 to 5000) comes back as a tool error with a message, without `results`.
 - Dates and times are ISO-8601 strings; binary values are Base64.
+- A value longer than 65536 characters (or bytes, before Base64) is cut to that length, and the statement's result
+  carries `truncatedValues` with how many values were cut. The field is absent when nothing was cut.
 
 ## Options
 
@@ -283,6 +285,7 @@ On Windows, use the environment variable for any value with a space.
 | `dbeavermcp.query.max-rows-ceiling`     | `5000`                                         | Largest `maxRows` accepted                |
 | `dbeavermcp.query.timeout-seconds`      | `30`                                           | Call time limit; also the largest allowed |
 | `dbeavermcp.query.max-statements`       | `50`                                           | Statements accepted per call              |
+| `dbeavermcp.query.max-value-length`     | `65536`                                        | Characters (or bytes) kept per value      |
 | `dbeavermcp.ssh.connect-timeout-seconds` | `15`                                          | Time to connect to each SSH server        |
 
 DBeaver's workspace is found in its standard place: `%APPDATA%\DBeaverData\workspace6` on Windows,

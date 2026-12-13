@@ -95,13 +95,13 @@ public class QueryService {
         return rows;
     }
 
-    private static StatementResult run(ReadOnlyConnection connection, String sql, Deadline deadline, int rowLimit) {
+    private StatementResult run(ReadOnlyConnection connection, String sql, Deadline deadline, int rowLimit) {
         Duration remaining = deadline.remaining();
         if (remaining.isZero()) {
             return new Failure(TIMEOUT, "Not run: " + deadline.limitReachedBefore("this statement"), null);
         }
         try {
-            return rows(connection.query(sql, new QueryLimits(remaining, rowLimit)), rowLimit);
+            return rows(connection.query(sql, new QueryLimits(remaining, rowLimit, settings.maxValueLength())), rowLimit);
         } catch (QueryRejectedException e) {
             return new Failure(REJECTED, e.reason(), e.layer().name());
         } catch (QueryExecutionException e) {
@@ -118,7 +118,8 @@ public class QueryService {
                 result.columns().stream().map(Column::name).toList(),
                 result.rows().stream().map(Row::values).toList(),
                 result.truncated(),
-                rowLimit
+                rowLimit,
+                result.truncatedValues() == 0 ? null : result.truncatedValues()
         );
     }
 }

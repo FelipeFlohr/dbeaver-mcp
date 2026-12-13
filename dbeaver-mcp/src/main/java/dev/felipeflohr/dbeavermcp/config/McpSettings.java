@@ -41,6 +41,9 @@ public interface McpSettings {
 
         @WithDefault("50")
         int maxStatements();
+
+        @WithDefault("65536")
+        int maxValueLength();
     }
 
     interface Ssh {

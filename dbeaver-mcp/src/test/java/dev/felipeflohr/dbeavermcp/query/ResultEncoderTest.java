@@ -22,7 +22,7 @@ class ResultEncoderTest {
     @Test
     void encodesRowsAndErrorsInTheDocumentedShape() {
         QueryResponse response = new QueryResponse(List.of(
-                new Rows(List.of("id", "name"), List.of(List.of(1, "a")), false, 200),
+                new Rows(List.of("id", "name"), List.of(List.of(1, "a")), false, 200, null),
                 new Failure("REJECTED", "multiple statements", "LEXICAL"),
                 new Failure("TIMEOUT", "canceled", null)
         ));
@@ -31,6 +31,14 @@ class ResultEncoderTest {
                 + "{\"columns\":[\"id\",\"name\"],\"rows\":[[1,\"a\"]],\"truncated\":false,\"rowLimit\":200},"
                 + "{\"error\":{\"kind\":\"REJECTED\",\"message\":\"multiple statements\",\"rejectedBy\":\"LEXICAL\"}},"
                 + "{\"error\":{\"kind\":\"TIMEOUT\",\"message\":\"canceled\"}}]}");
+    }
+
+    @Test
+    void reportsHowManyValuesWereCutAfterTheRowLimit() {
+        QueryResponse response = new QueryResponse(List.of(new Rows(List.of("v"), List.of(List.of("abc")), false, 200, 3)));
+
+        assertThat(encoder.encode(response))
+                .isEqualTo("{\"results\":[{\"columns\":[\"v\"],\"rows\":[[\"abc\"]],\"truncated\":false,\"rowLimit\":200,\"truncatedValues\":3}]}");
     }
 
     @Test
@@ -59,7 +67,7 @@ class ResultEncoderTest {
     }
 
     private String encodedValues(Object... values) {
-        String encoded = encoder.encode(new QueryResponse(List.of(new Rows(List.of("v"), List.of(Arrays.asList(values)), false, 1))));
+        String encoded = encoder.encode(new QueryResponse(List.of(new Rows(List.of("v"), List.of(Arrays.asList(values)), false, 1, null))));
         return encoded.substring(encoded.indexOf("\"rows\":[") + "\"rows\":[".length(), encoded.indexOf("],\"truncated\""));
     }
 }
