@@ -104,7 +104,7 @@ public class SshTunnels {
     private int timeoutMillis(int index, SshHop hop, Deadline deadline) throws SshTunnelException {
         Duration allowed = deadline.atMost(connectTimeout);
         if (allowed.isZero()) {
-            throw new SshTunnelException(Reason.NETWORK, index, hop, "the call reached its " + deadline.describeLimit() + " before the SSH connection was ready");
+            throw new SshTunnelException(Reason.NETWORK, index, hop, deadline.limitReachedBefore("the SSH connection was ready"));
         }
         return Math.toIntExact(Math.max(1, allowed.toMillis()));
     }

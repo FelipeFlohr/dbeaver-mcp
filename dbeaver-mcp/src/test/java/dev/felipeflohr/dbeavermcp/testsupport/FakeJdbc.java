@@ -27,8 +27,6 @@ public final class FakeJdbc implements Driver {
 
     private final Map<String, Answer> answers = new ConcurrentHashMap<>();
     private final List<FakeConnection> connections = new CopyOnWriteArrayList<>();
-    private final AtomicInteger runningStatements = new AtomicInteger();
-    private final AtomicInteger mostConcurrentStatements = new AtomicInteger();
     private volatile Duration statementDuration = Duration.ZERO;
     private volatile Duration connectDuration = Duration.ZERO;
     private final AtomicInteger connectAttempts = new AtomicInteger();
@@ -57,18 +55,12 @@ public final class FakeJdbc implements Driver {
         return this;
     }
 
-    public void breakOpenConnections() {
-        connections.forEach(connection -> connection.broken = true);
-    }
-
     public void breakEveryConnection() {
         newConnectionsBroken = true;
-        breakOpenConnections();
     }
 
     public void refuseConnections() {
         refusingConnections = true;
-        breakOpenConnections();
     }
 
     public void failOnConnect(RuntimeException failure) {
@@ -89,10 +81,6 @@ public final class FakeJdbc implements Driver {
 
     public long connectionsStillOpen() {
         return connections.stream().filter(connection -> !connection.closed).count();
-    }
-
-    public int mostConcurrentStatements() {
-        return mostConcurrentStatements.get();
     }
 
     @Override
@@ -146,21 +134,12 @@ public final class FakeJdbc implements Driver {
     }
 
     private ResultSet execute(String sql) throws SQLException {
-        int running = runningStatements.incrementAndGet();
-        mostConcurrentStatements.accumulateAndGet(running, Math::max);
-        try {
-            Thread.sleep(statementDuration.toMillis());
-            Answer answer = answers.get(sql);
-            if (answer == null) {
-                throw new SQLException("relation does not exist: " + sql, "42P01");
-            }
-            return proxy(ResultSet.class, new FakeResultSet(answer));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new SQLException("interrupted", e);
-        } finally {
-            runningStatements.decrementAndGet();
+        pause(statementDuration);
+        Answer answer = answers.get(sql);
+        if (answer == null) {
+            throw new SQLException("relation does not exist: " + sql, "42P01");
         }
+        return proxy(ResultSet.class, new FakeResultSet(answer));
     }
 
     private static void pause(Duration duration) throws SQLException {

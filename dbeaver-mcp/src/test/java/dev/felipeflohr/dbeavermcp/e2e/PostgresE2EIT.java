@@ -1,9 +1,9 @@
 package dev.felipeflohr.dbeavermcp.e2e;
 
+import dev.felipeflohr.dbeavermcp.testsupport.Waits;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,25 +26,6 @@ abstract class PostgresE2EIT extends OfficialDatabaseE2EIT {
         ToolResult result = support.query(List.of(COUNT_MCP_SESSIONS));
 
         assertThat(result.firstRowsJson()).isEqualTo("1");
-        assertThat(mcpSessionsSettled()).isZero();
-    }
-
-    private long mcpSessionsSettled() {
-        Instant giveUp = Instant.now().plus(SESSION_SETTLE_TIMEOUT);
-        long sessions = support.count(COUNT_MCP_SESSIONS);
-        while (sessions > 0 && Instant.now().isBefore(giveUp)) {
-            pause();
-            sessions = support.count(COUNT_MCP_SESSIONS);
-        }
-        return sessions;
-    }
-
-    private static void pause() {
-        try {
-            Thread.sleep(200);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
+        assertThat(Waits.until(() -> support.count(COUNT_MCP_SESSIONS), sessions -> sessions == 0, SESSION_SETTLE_TIMEOUT)).isZero();
     }
 }

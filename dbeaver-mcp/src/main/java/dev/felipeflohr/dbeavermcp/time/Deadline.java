@@ -16,16 +16,12 @@ public final class Deadline {
         return new Deadline(limit);
     }
 
-    public Duration limit() {
-        return limit;
-    }
-
     public Duration remaining() {
         return Duration.ofNanos(Math.max(0, endNanos - System.nanoTime()));
     }
 
     public boolean passed() {
-        return remaining().isZero();
+        return endNanos <= System.nanoTime();
     }
 
     public Duration atMost(Duration wanted) {
@@ -33,7 +29,7 @@ public final class Deadline {
         return wanted.compareTo(remaining) < 0 ? wanted : remaining;
     }
 
-    public String describeLimit() {
-        return limit.toSeconds() + "-second time limit";
+    public String limitReachedBefore(String event) {
+        return "the call reached its " + limit.toSeconds() + "-second time limit before " + event;
     }
 }

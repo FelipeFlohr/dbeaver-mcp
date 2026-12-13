@@ -78,7 +78,7 @@ public class PerCallConnections implements AutoCloseable {
 
         @Override
         public QueryResult query(String sql) {
-            return query(sql, target.defaultLimits());
+            return opened().query(sql);
         }
 
         @Override
@@ -139,7 +139,7 @@ public class PerCallConnections implements AutoCloseable {
                 return opening.get(deadline.remaining().toNanos(), TimeUnit.NANOSECONDS);
             } catch (TimeoutException e) {
                 opening.thenAccept(PerCallConnections::closeQuietly);
-                throw new ConnectionException("the database did not accept the connection within the " + deadline.describeLimit(), e);
+                throw new ConnectionException(deadline.limitReachedBefore("the database accepted the connection"), e);
             } catch (ExecutionException e) {
                 throw rethrown(e.getCause());
             } catch (InterruptedException e) {
@@ -151,7 +151,7 @@ public class PerCallConnections implements AutoCloseable {
 
         private void failIfTheDeadlinePassed() {
             if (deadline.passed()) {
-                throw new ConnectionException("the call reached its " + deadline.describeLimit() + " before connecting");
+                throw new ConnectionException(deadline.limitReachedBefore("connecting"));
             }
         }
 

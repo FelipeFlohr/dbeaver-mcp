@@ -50,11 +50,10 @@ class SshTunnelsTest {
     }
 
     @Test
-    void passedDeadlineFailsBeforeConnecting() throws InterruptedException {
+    void passedDeadlineFailsBeforeConnecting() {
         SshTunnels tunnels = new SshTunnels(Duration.ofSeconds(15), FakeAgents.none());
         SshSettings settings = new SshSettings(List.of(new SshHop("unreachable.invalid", 22, "tunnel", new Agent())));
-        Deadline deadline = Deadline.after(Duration.ofMillis(1));
-        Thread.sleep(20);
+        Deadline deadline = Deadline.after(Duration.ZERO);
 
         assertThatThrownBy(() -> tunnels.open(settings, "db", 5432, deadline))
                 .isInstanceOfSatisfying(SshTunnelException.class, e -> assertThat(e.reason()).isEqualTo(Reason.NETWORK))

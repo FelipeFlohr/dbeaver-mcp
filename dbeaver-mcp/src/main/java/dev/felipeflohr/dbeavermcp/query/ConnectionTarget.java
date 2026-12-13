@@ -6,7 +6,6 @@ import dev.felipeflohr.dbeavermcp.catalog.Credentials;
 import dev.felipeflohr.dbeavermcp.catalog.SshRoute;
 import dev.felipeflohr.dbpeek.api.ConnectionSpec;
 import dev.felipeflohr.dbpeek.api.Dialect;
-import dev.felipeflohr.dbpeek.api.QueryLimits;
 
 import java.sql.Driver;
 import java.util.Map;
@@ -37,13 +36,7 @@ record ConnectionTarget(
                 .url(connectionUrl)
                 .username(credentials.user())
                 .password(credentials.password())
-                .queryTimeout(ConnectionSpec.DEFAULT_QUERY_TIMEOUT)
-                .maxRows(ConnectionSpec.DEFAULT_MAX_ROWS)
                 .properties(properties)
                 .build();
-    }
-
-    QueryLimits defaultLimits() {
-        return spec(url).limits();
     }
 }

@@ -74,10 +74,6 @@ public final class FakeTunnels extends SshTunnels {
             open = false;
         }
 
-        public void drop() {
-            open = false;
-        }
-
         public String target() {
             return target;
         }
