@@ -57,6 +57,12 @@ try {
     Assert-That ($result.Report -contains "install-dir=$plain") "install-dir from another working directory was $($result.Report[0])"
     Assert-That ($result.Report -contains 'argument=--first' -and $result.Report -contains 'argument=second') 'plain arguments were not forwarded'
     Assert-That ($result.Stdout.Length -eq 0) "stdout was not empty: $($result.Stdout)"
+    Assert-That ($result.Report -contains 'max-heap-size=268435456') "default max heap was $($result.Report -join ' | ')"
+
+    $env:DBEAVER_MCP_JAVA_OPTS = '-Xmx512m'
+    $override = Invoke-Launcher $plain @()
+    Remove-Item Env:\DBEAVER_MCP_JAVA_OPTS
+    Assert-That ($override.Report -contains 'max-heap-size=536870912') "DBEAVER_MCP_JAVA_OPTS did not override the max heap: $($override.Report -join ' | ')"
 
     $spaced = Invoke-Launcher $plain @('"--dbeavermcp.dbeaver.workspace-dir=C:\tmp\a b"')
     Assert-That ($spaced.Report -contains 'argument=--dbeavermcp.dbeaver.workspace-dir=C:\tmp\a b') "argument with a space arrived as $($spaced.Report -join ' | ')"
@@ -68,6 +74,7 @@ try {
     Assert-That ($result.Report -contains "install-dir=$accented") "install-dir with a space and an accent was $($result.Report -join ' | ')"
 } finally {
     Remove-Item Env:\LAUNCHER_TEST_REPORT -ErrorAction SilentlyContinue
+    Remove-Item Env:\DBEAVER_MCP_JAVA_OPTS -ErrorAction SilentlyContinue
     Get-ChildItem $work -Recurse -Attributes ReparsePoint -ErrorAction SilentlyContinue | ForEach-Object { $_.Delete() }
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 }

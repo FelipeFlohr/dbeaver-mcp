@@ -8,6 +8,7 @@ import dev.felipeflohr.dbeavermcp.query.ResultEncoder;
 import io.quarkiverse.mcp.server.Tool;
 import io.quarkiverse.mcp.server.ToolArg;
 import io.quarkiverse.mcp.server.ToolResponse;
+import io.smallrye.common.annotation.RunOnVirtualThread;
 import jakarta.inject.Inject;
 import tools.jackson.databind.ObjectMapper;
 
@@ -28,6 +29,7 @@ public class DbeaverTools {
         this.json = json;
     }
 
+    @RunOnVirtualThread
     @Tool(name = "list_available_connections", description = """
             Lists every DBeaver connection from every project and whether it can be queried. \
             Pass a connection's connectionName to execute_read_only_query. \
@@ -37,6 +39,7 @@ public class DbeaverTools {
         return json.writeValueAsString(new ConnectionListings(listings));
     }
 
+    @RunOnVirtualThread
     @Tool(name = "execute_read_only_query", description = """
             Runs read-only SQL statements on a DBeaver connection and returns one result per statement, in order. \
             Put exactly one statement in each item of statements; text with several statements separated by ';' is rejected. \

@@ -37,10 +37,11 @@ public final class E2ESupport implements AutoCloseable {
         route.prepare(container);
         container.start();
         createSchema(database, container);
-        E2ELayout layout = E2ELayout.create();
-        writeWorkspace(layout, database, container, route);
-        layout.dbeaver().write();
-        return new E2ESupport(database, container, McpServer.start(layout));
+        return new E2ESupport(database, container, McpServer.start(layout(database, container, route)));
+    }
+
+    public static E2ELayout layoutFor(E2EDatabase database, JdbcDatabaseContainer<?> container) {
+        return layout(database, container, E2ERoute.DIRECT);
     }
 
     public ToolResult listConnections() {
@@ -111,6 +112,13 @@ public final class E2ESupport implements AutoCloseable {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(e);
         }
+    }
+
+    private static E2ELayout layout(E2EDatabase database, JdbcDatabaseContainer<?> container, E2ERoute route) {
+        E2ELayout layout = E2ELayout.create();
+        writeWorkspace(layout, database, container, route);
+        layout.dbeaver().write();
+        return layout;
     }
 
     private static void writeWorkspace(E2ELayout layout, E2EDatabase database, JdbcDatabaseContainer<?> container, E2ERoute route) {

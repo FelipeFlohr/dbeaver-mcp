@@ -288,7 +288,8 @@ On Windows, use the environment variable for any value with a space.
 DBeaver's workspace is found in its standard place: `%APPDATA%\DBeaverData\workspace6` on Windows,
 `~/.local/share/DBeaverData/workspace6` on Linux, `~/Library/DBeaverData/workspace6` on macOS.
 
-JVM options (memory, for example) go in the `DBEAVER_MCP_JAVA_OPTS` environment variable: `DBEAVER_MCP_JAVA_OPTS=-Xmx512m`.
+The launchers cap the JVM heap at 256 MB (`-Xmx256m`). Other JVM options go in the `DBEAVER_MCP_JAVA_OPTS` environment
+variable, which comes after that default and wins over it: `DBEAVER_MCP_JAVA_OPTS=-Xmx512m` raises the cap to 512 MB.
 
 The server writes its log to stderr; most AI tools show it in their MCP logs.
 
