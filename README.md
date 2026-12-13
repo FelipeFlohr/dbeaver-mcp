@@ -28,8 +28,8 @@ Every statement passes four layers before it returns rows:
    - PostgreSQL: `readOnly=true` and `default_transaction_read_only=on` for the session.
    - Oracle: `SET TRANSACTION READ ONLY` on every statement (the Oracle driver has no read-only setting).
    - Firebird: a read-only transaction (Jaybird has no setting that survives a switch back to read-write).
-4. **Rollback, timeout and row limit.** Every statement is rolled back, cancelled after its timeout, and cut at the
-   row limit.
+4. **Rollback, time limit and row limit.** Every statement is rolled back, cancelled when the call runs out of time,
+   and cut at the row limit.
 
 Several statements in one call arrive as a list and each one goes through the four layers on its own; text with
 several statements separated by `;` is rejected.
@@ -237,11 +237,13 @@ What to do for each `unavailableReason`:
 |--------------------|-----------------------------------------------------------------------------------------------|
 | `connectionName`   | A `connectionName` from `list_available_connections`.                                          |
 | `statements`       | A list of SQL statements, **one statement per item**, run in order (at most 50).               |
-| `timeoutInSeconds` | Optional. Time limit for each statement; default 30.                                           |
+| `timeoutInSeconds` | Optional. Time limit for the whole call, connecting included; default 30, also the maximum.  |
 | `maxRows`          | Optional. Rows returned per statement; default 200, at most 5000.                              |
 
-The connection (and its SSH tunnel) opens on the first call and is reused, and reopened if it drops. The answer holds
-one result per statement, in order. A failing statement does not stop the others:
+Every call opens its own connection (and SSH tunnel), runs the statements and closes both before answering, even when a
+statement fails: nothing stays open between calls. Statements still waiting when the time limit runs out are not run
+and report a `TIMEOUT` error. The answer holds one result per statement, in order. A failing statement does not stop
+the others:
 
 ```json
 {
@@ -279,7 +281,7 @@ On Windows, use the environment variable for any value with a space.
 | `dbeavermcp.dbeaver.home`               | detected                                       | DBeaver's installation folder             |
 | `dbeavermcp.query.default-max-rows`     | `200`                                          | `maxRows` when the AI does not send one   |
 | `dbeavermcp.query.max-rows-ceiling`     | `5000`                                         | Largest `maxRows` accepted                |
-| `dbeavermcp.query.default-timeout-seconds` | `30`                                        | `timeoutInSeconds` when not sent          |
+| `dbeavermcp.query.timeout-seconds`      | `30`                                           | Call time limit; also the largest allowed |
 | `dbeavermcp.query.max-statements`       | `50`                                           | Statements accepted per call              |
 | `dbeavermcp.ssh.connect-timeout-seconds` | `15`                                          | Time to connect to each SSH server        |
 
@@ -336,8 +338,9 @@ Version 2 replaces the Spring Boot server that downloaded a Java runtime on firs
   credentials are always decrypted with DBeaver's own key.
 - **`get_table_columns_from_jpa_entity` is removed.** Only `list_available_connections` and `query` remain.
 - **Those two tool names stay the same**, and so do the arguments `connectionName`, `statements` and `timeoutInSeconds`, so
-  prompts keep working; `maxRows` is new. Results are now compact: columns once and rows
-  as lists, with `truncated` when the row limit cut them.
+  prompts keep working; `maxRows` is new. `timeoutInSeconds` now limits the whole call instead of each statement, and
+  cannot go above 30 seconds unless `dbeavermcp.query.timeout-seconds` raises it. Results are now compact: columns
+  once and rows as lists, with `truncated` when the row limit cut them.
 - **SSH key and agent connections, and every DBeaver project**, which version 1 skipped, now appear in the listing.
 
 ## Building from source
