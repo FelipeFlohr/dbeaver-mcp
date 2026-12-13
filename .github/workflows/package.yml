@@ -55,6 +55,7 @@ jobs:
           ./mvnw -B package -DskipTests
           ./mvnw -B -q dependency:copy -Dartifact="$COMMUNITY_DRIVER" -DoutputDirectory="$RUNNER_TEMP/community"
         env:
+          MVNW_VERBOSE: true
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
