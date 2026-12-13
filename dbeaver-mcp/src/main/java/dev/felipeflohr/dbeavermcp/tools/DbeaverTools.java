@@ -57,6 +57,7 @@ public class DbeaverTools {
             Runs read-only SQL statements on a DBeaver connection and returns one result per statement, in order. \
             Put exactly one statement in each item of statements; text with several statements separated by ';' is rejected. \
             Each statement returns at most 200 rows unless maxRows says otherwise; when more rows exist, truncated is true. \
+            Values longer than 65536 characters (or bytes) are cut to that length by default, and truncatedValues counts them. \
             A statement that fails or is rejected reports an error and the following statements still run. \
             Each call opens its own connection and closes it before answering. \
             The whole call, connecting included, has a time limit of 30 seconds by default; \

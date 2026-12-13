@@ -19,7 +19,7 @@
         <jacoco.version>0.8.16</jacoco.version>
         <coverage.enforce>true</coverage.enforce>
 
-        <dbpeek.version>1.0.0-rc.1</dbpeek.version>
+        <dbpeek.version>1.0.0-rc.2</dbpeek.version>
         <dbeaver-config.version>2.0.0-rc.1</dbeaver-config.version>
         <jackson.version>3.2.0</jackson.version>
         <groovy.version>5.1.4</groovy.version>

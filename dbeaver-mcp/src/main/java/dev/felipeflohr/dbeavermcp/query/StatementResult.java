@@ -12,13 +12,15 @@ public sealed interface StatementResult permits StatementResult.Rows, StatementR
             "columns",
             "rows",
             "truncated",
-            "rowLimit"
+            "rowLimit",
+            "truncatedValues"
     })
     record Rows(
             List<String> columns,
             List<List<@Nullable Object>> rows,
             boolean truncated,
-            int rowLimit
+            int rowLimit,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Integer truncatedValues
     ) implements StatementResult {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
