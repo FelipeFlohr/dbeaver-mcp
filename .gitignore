@@ -1,3 +1,5 @@
 # Custom
 *.log
 CLAUDE.md
+/target/
+/docs/

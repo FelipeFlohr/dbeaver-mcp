@@ -1,58 +1,48 @@
 name: Release
 
 on:
-  release:
-    types: [prereleased]
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  packages: read
 
 jobs:
-  release:
+  version:
     runs-on: ubuntu-latest
+    outputs:
+      value: ${{ steps.tag.outputs.value }}
+    steps:
+      - id: tag
+        run: echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
+  package:
+    needs: version
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ${{ needs.version.outputs.value }}
+
+  release:
+    needs: package
+    runs-on: ubuntu-latest
     permissions:
       contents: write
-      packages: read
 
     steps:
-      - uses: actions/checkout@v6
-
-      - uses: actions/setup-java@v5
+      - uses: actions/download-artifact@v6
         with:
-          distribution: temurin
-          java-version: 25
+          pattern: dbeaver-mcp-*
+          path: dist
+          merge-multiple: true
 
-      - uses: gradle/actions/setup-gradle@v5
-
-      - run: ./gradlew bootJar
-        working-directory: dbeaver-mcp
-        env:
-          GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Package Linux artifact
+      - name: Create the GitHub release
         run: |
-          mkdir -p staging/dbeaver-mcp-linux
-          cp dbeaver-mcp/build/libs/dbeaver-mcp.jar staging/dbeaver-mcp-linux/
-          cp scripts/run.sh staging/dbeaver-mcp-linux/
-          chmod +x staging/dbeaver-mcp-linux/run.sh
-          cd staging && tar -czf dbeaver-mcp-linux.tar.gz dbeaver-mcp-linux
-
-      - name: Package Windows artifact
-        run: |
-          mkdir -p staging/dbeaver-mcp-windows
-          cp dbeaver-mcp/build/libs/dbeaver-mcp.jar staging/dbeaver-mcp-windows/
-          cp scripts/run.bat staging/dbeaver-mcp-windows/
-          cd staging && zip -r dbeaver-mcp-windows.zip dbeaver-mcp-windows
-
-      - name: Upload artifacts to release
-        run: |
-          gh release upload "${{ github.event.release.tag_name }}" \
-            dbeaver-mcp/build/libs/dbeaver-mcp.jar \
-            staging/dbeaver-mcp-linux.tar.gz \
-            staging/dbeaver-mcp-windows.zip
+          prerelease=""
+          if [[ "$TAG" == *-* ]]; then
+            prerelease="--prerelease"
+          fi
+          gh release create "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --generate-notes $prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-
-      - name: Promote to release
-        run: gh release edit "${{ github.event.release.tag_name }}" --prerelease=false
-        env:
-          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}

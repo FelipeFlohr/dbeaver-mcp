@@ -3,14 +3,17 @@ name: Tests
 on:
   push:
     branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+  packages: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
-      packages: read
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v6
@@ -19,11 +22,19 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
+          cache: maven
 
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: ./.github/actions/github-packages
 
-      - run: ./gradlew test
+      - name: Build and test
+        run: ./mvnw -B verify
         working-directory: dbeaver-mcp
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  package:
+    needs: test
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ci

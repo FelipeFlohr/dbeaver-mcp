@@ -1,0 +1,25 @@
+name: GitHub Packages credentials
+description: Writes a Maven settings.xml that reads dbpeek and dbeaver-config from GitHub Packages with the job token.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        mkdir -p ~/.m2
+        cat > ~/.m2/settings.xml <<SETTINGS
+        <settings>
+          <servers>
+            <server>
+              <id>github</id>
+              <username>\${env.GITHUB_ACTOR}</username>
+              <password>\${env.GITHUB_TOKEN}</password>
+            </server>
+            <server>
+              <id>github-dbeaver-config</id>
+              <username>\${env.GITHUB_ACTOR}</username>
+              <password>\${env.GITHUB_TOKEN}</password>
+            </server>
+          </servers>
+        </settings>
+        SETTINGS
