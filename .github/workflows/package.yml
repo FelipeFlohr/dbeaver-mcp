@@ -48,6 +48,17 @@ jobs:
 
       - uses: ./.github/actions/github-packages
 
+      - name: Debug the Maven distribution download
+        shell: bash
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/maven.zip" https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.16/apache-maven-3.9.16-bin.zip
+          ls -l "$RUNNER_TEMP/maven.zip"
+          file "$RUNNER_TEMP/maven.zip" || true
+          sha256sum "$RUNNER_TEMP/maven.zip"
+          command -v sha256sum curl
+          echo "5af3b743dd8b876b5c45da33b676251e5f1687712644abb4ee519ca56e1d89ce  $RUNNER_TEMP/maven.zip" | sha256sum -c - || true
+          echo "TMPDIR=${TMPDIR-} TMP=${TMP-}"
+
       - name: Build the application
         shell: bash
         working-directory: dbeaver-mcp
