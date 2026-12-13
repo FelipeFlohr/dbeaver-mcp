@@ -41,6 +41,11 @@ public record OracleE2EDatabase(
     }
 
     @Override
+    public Map<String, String> adminProperties() {
+        return Map.of("oracle.jdbc.timezoneAsRegion", "false");
+    }
+
+    @Override
     public String provider() {
         return "oracle";
     }

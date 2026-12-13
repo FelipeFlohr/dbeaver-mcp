@@ -5,21 +5,25 @@ import dev.felipeflohr.dbeavermcp.testsupport.DbeaverWorkspaceFixture.Connection
 import org.testcontainers.containers.JdbcDatabaseContainer;
 
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
+import java.util.Properties;
 
 public final class E2ESupport implements AutoCloseable {
 
     public static final String CONNECTION_NAME = "e2e";
     public static final int ITEM_COUNT = 25;
 
+    private final E2EDatabase database;
     private final JdbcDatabaseContainer<?> container;
     private final McpServer server;
 
-    private E2ESupport(JdbcDatabaseContainer<?> container, McpServer server) {
+    private E2ESupport(E2EDatabase database, JdbcDatabaseContainer<?> container, McpServer server) {
+        this.database = database;
         this.container = container;
         this.server = server;
     }
@@ -36,7 +40,7 @@ public final class E2ESupport implements AutoCloseable {
         E2ELayout layout = E2ELayout.create();
         writeWorkspace(layout, database, container, route);
         layout.dbeaver().write();
-        return new E2ESupport(container, McpServer.start(layout));
+        return new E2ESupport(database, container, McpServer.start(layout));
     }
 
     public ToolResult listConnections() {
@@ -52,7 +56,7 @@ public final class E2ESupport implements AutoCloseable {
     }
 
     public long count(String sql) {
-        try (Connection connection = container.createConnection("");
+        try (Connection connection = adminConnection(database, container);
              Statement statement = connection.createStatement();
              ResultSet resultSet = statement.executeQuery(sql)
         ) {
@@ -87,8 +91,16 @@ public final class E2ESupport implements AutoCloseable {
         }
     }
 
+    private static Connection adminConnection(E2EDatabase database, JdbcDatabaseContainer<?> container) throws SQLException {
+        Properties properties = new Properties();
+        properties.putAll(database.adminProperties());
+        properties.setProperty("user", container.getUsername());
+        properties.setProperty("password", container.getPassword());
+        return DriverManager.getConnection(container.getJdbcUrl(), properties);
+    }
+
     private static void createSchema(E2EDatabase database, JdbcDatabaseContainer<?> container) {
-        try (Connection connection = container.createConnection("")) {
+        try (Connection connection = adminConnection(database, container)) {
             execute(connection, database.createItemsTable());
             database.typesSetup().forEach(sql -> execute(connection, sql));
             insertItems(connection, ITEM_COUNT);
