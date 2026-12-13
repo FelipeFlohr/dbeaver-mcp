@@ -6,6 +6,7 @@ import dev.felipeflohr.dbeavermcp.query.QueryRequestException;
 import dev.felipeflohr.dbeavermcp.query.QueryService;
 import dev.felipeflohr.dbeavermcp.query.ResultEncoder;
 import io.quarkiverse.mcp.server.Tool;
+import io.quarkiverse.mcp.server.Tool.Annotations;
 import io.quarkiverse.mcp.server.ToolArg;
 import io.quarkiverse.mcp.server.ToolResponse;
 import io.smallrye.common.annotation.RunOnVirtualThread;
@@ -30,7 +31,13 @@ public class DbeaverTools {
     }
 
     @RunOnVirtualThread
-    @Tool(name = "list_available_connections", description = """
+    @Tool(name = "list_available_connections", annotations = @Annotations(
+            title = "List DBeaver connections",
+            readOnlyHint = true,
+            destructiveHint = false,
+            idempotentHint = true,
+            openWorldHint = false
+    ), description = """
             Lists every DBeaver connection from every project and whether it can be queried. \
             Pass a connection's connectionName to execute_read_only_query. \
             Unavailable connections carry unavailableReason and a detail explaining how to fix them.""")
@@ -40,7 +47,13 @@ public class DbeaverTools {
     }
 
     @RunOnVirtualThread
-    @Tool(name = "execute_read_only_query", description = """
+    @Tool(name = "execute_read_only_query", annotations = @Annotations(
+            title = "Run read-only SQL",
+            readOnlyHint = true,
+            destructiveHint = false,
+            idempotentHint = true,
+            openWorldHint = true
+    ), description = """
             Runs read-only SQL statements on a DBeaver connection and returns one result per statement, in order. \
             Put exactly one statement in each item of statements; text with several statements separated by ';' is rejected. \
             Each statement returns at most 200 rows unless maxRows says otherwise; when more rows exist, truncated is true. \

@@ -313,8 +313,7 @@ Connections that use DBeaver's SSH tunnel work as they do in DBeaver:
   **OpenSSH Authentication Agent** service and **Pageant**. Load your key into the agent before starting the AI tool.
 - **Jump servers**: any number, in the order configured in DBeaver.
 
-The tunnel opens on the first query to the connection, listens only on `127.0.0.1`, and reopens if the SSH server
-drops it. A connection with SSH never falls back to connecting directly: if its URL cannot be pointed at the tunnel,
+Each call opens its own tunnel, listening only on `127.0.0.1`, and closes it before answering. A connection with SSH never falls back to connecting directly: if its URL cannot be pointed at the tunnel,
 it is listed as `URL_UNRESOLVED`. SSH failures name the server that failed (`SSH hop 2 (user@host:22): ...`).
 
 ## Other databases
@@ -325,9 +324,9 @@ database: functions to forbid, driver settings to force, how to convert values. 
 sit in the same folder. Ready-made MySQL and SQLite scripts come in the zip's `examples/` folder, and the guide is in
 [DIALECTS.md](https://github.com/FelipeFlohr/dbeaver-mcp/blob/master/DIALECTS.md).
 
-## Migrating from version 1
+## Migrating from 0.x
 
-Version 2 replaces the Spring Boot server that downloaded a Java runtime on first start.
+Version 1.0 replaces the Spring Boot server that downloaded a Java runtime on first start.
 
 - **The command changes.** Point your AI tool at `bin/dbeaver-mcp` (Linux, macOS) or `cmd /c ...\bin\dbeaver-mcp.cmd`
   (Windows) instead of `run.sh`/`run.bat`, then delete the old folder. Java now comes inside the zip.
@@ -337,12 +336,12 @@ Version 2 replaces the Spring Boot server that downloaded a Java runtime on firs
   (DBeaver's `drivers.xml` is then read from that workspace too).
 - **The cipher options are gone.** `dbeavermcp.dbeaver.cipher.key` and `dbeavermcp.dbeaver.cipher.iv` were removed:
   credentials are always decrypted with DBeaver's own key.
-- **`get_table_columns_from_jpa_entity` is removed.** Only `list_available_connections` and `query` remain.
+- **`get_table_columns_from_jpa_entity` is removed.** Only `list_available_connections` and `execute_read_only_query` remain.
 - **Those two tool names stay the same**, and so do the arguments `connectionName`, `statements` and `timeoutInSeconds`, so
   prompts keep working; `maxRows` is new. `timeoutInSeconds` now limits the whole call instead of each statement, and
   cannot go above 30 seconds unless `dbeavermcp.query.timeout-seconds` raises it. Results are now compact: columns
   once and rows as lists, with `truncated` when the row limit cut them.
-- **SSH key and agent connections, and every DBeaver project**, which version 1 skipped, now appear in the listing.
+- **SSH key and agent connections, and every DBeaver project**, which 0.x skipped, now appear in the listing.
 
 ## Building from source
 
