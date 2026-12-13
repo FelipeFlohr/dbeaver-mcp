@@ -18,4 +18,4 @@ The provider and driver ids are the ones DBeaver stores in `data-sources.json` (
 
 PostgreSQL, Oracle and Firebird work without anything here. Any other database needs a `dialect.groovy`.
 
-How to write one, with complete examples: `docs/dialects.md` in the DBeaver MCP repository.
+How to write one, with complete examples: `DIALECTS.md` in the DBeaver MCP repository.
