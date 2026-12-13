@@ -51,4 +51,8 @@ public record CatalogEntry(
                 Optional.of(settings)
         );
     }
+
+    public String qualifiedDriverId() {
+        return provider + "/" + driver;
+    }
 }

@@ -68,7 +68,7 @@ public class DriverResolver implements AutoCloseable {
         Optional<String> className = official.isPresent()
                 ? official.map(Official::driverClassName)
                 : dbeaverDefinition(entry).map(DBeaverDriverDefinition::getDriverClassName);
-        return className.orElseThrow(() -> new DriverNotFoundException("The JDBC driver class for " + qualifiedId(entry)
+        return className.orElseThrow(() -> new DriverNotFoundException("The JDBC driver class for " + entry.qualifiedDriverId()
                 + " is unknown: DBeaver has no driver class for it, so the JAR files in " + folder.path() + " cannot be used"));
     }
 
@@ -110,7 +110,7 @@ public class DriverResolver implements AutoCloseable {
     }
 
     private static ChildFirstClassLoader newLoader(CatalogEntry entry, List<Path> jars) {
-        return new ChildFirstClassLoader(LOADER_NAME_PREFIX + qualifiedId(entry), jars, DriverResolver.class.getClassLoader());
+        return new ChildFirstClassLoader(LOADER_NAME_PREFIX + entry.qualifiedDriverId(), jars, DriverResolver.class.getClassLoader());
     }
 
     private static List<String> missingFiles(List<DBeaverDriverFile> files) {
@@ -144,12 +144,8 @@ public class DriverResolver implements AutoCloseable {
     }
 
     private static DriverNotFoundException notFound(CatalogEntry entry, String reason) {
-        return new DriverNotFoundException("No JDBC driver found for " + qualifiedId(entry) + " (" + reason + "). "
+        return new DriverNotFoundException("No JDBC driver found for " + entry.qualifiedDriverId() + " (" + reason + "). "
                 + "Either open the connection once in DBeaver so it downloads the driver, "
-                + "or put the driver JAR files in databases/" + qualifiedId(entry) + "/ inside the dbeaver-mcp installation.");
-    }
-
-    private static String qualifiedId(CatalogEntry entry) {
-        return entry.provider() + "/" + entry.driver();
+                + "or put the driver JAR files in databases/" + entry.qualifiedDriverId() + "/ inside the dbeaver-mcp installation.");
     }
 }

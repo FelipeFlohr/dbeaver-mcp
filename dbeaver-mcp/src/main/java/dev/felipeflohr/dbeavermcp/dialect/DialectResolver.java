@@ -8,6 +8,7 @@ import dev.felipeflohr.dbeavermcp.driver.ResolvedDriver;
 import dev.felipeflohr.dbpeek.api.Dialect;
 import jakarta.enterprise.context.ApplicationScoped;
 import org.jboss.logging.Logger;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -15,6 +16,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 @ApplicationScoped
@@ -44,12 +46,19 @@ public class DialectResolver {
         ScriptKey key = new ScriptKey(script, driver.classLoader(), driver.className());
         FileTime modified = lastModified(script);
         CompiledScript cached = compiledScripts.get(key);
-        if (cached != null && cached.modified().equals(modified)) {
-            return cached.dialect();
+        if (cached == null || !cached.modified().equals(modified)) {
+            cached = compiledAt(modified, script, driver, official);
+            compiledScripts.put(key, cached);
         }
-        Dialect dialect = compile(script, driver, official);
-        compiledScripts.put(key, new CompiledScript(modified, dialect));
-        return dialect;
+        return cached.dialectOrFailure();
+    }
+
+    private CompiledScript compiledAt(FileTime modified, Path script, ResolvedDriver driver, Optional<Dialect> official) {
+        try {
+            return new CompiledScript(modified, compile(script, driver, official), null);
+        } catch (ScriptCompilationException e) {
+            return new CompiledScript(modified, null, e);
+        }
     }
 
     private Dialect compile(Path script, ResolvedDriver driver, Optional<Dialect> official) throws ScriptCompilationException {
@@ -87,6 +96,15 @@ public class DialectResolver {
 
     private record CompiledScript(
             FileTime modified,
-            Dialect dialect
-    ) {}
+            @Nullable Dialect dialect,
+            @Nullable ScriptCompilationException failure
+    ) {
+
+        Dialect dialectOrFailure() throws ScriptCompilationException {
+            if (failure != null) {
+                throw failure;
+            }
+            return Objects.requireNonNull(dialect);
+        }
+    }
 }

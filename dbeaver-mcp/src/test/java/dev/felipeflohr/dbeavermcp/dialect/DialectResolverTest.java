@@ -21,6 +21,7 @@ import java.util.Optional;
 import static dev.felipeflohr.dbeavermcp.testsupport.CatalogEntries.entry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 class DialectResolverTest {
 
@@ -170,6 +171,31 @@ class DialectResolverTest {
         assertThatThrownBy(() -> resolver.resolve(SQLITE, Optional.of(folder), driver("org.sqlite.JDBC")))
                 .isInstanceOf(ScriptCompilationException.class)
                 .hasMessageContaining("dialect.groovy");
+    }
+
+    @Test
+    void unchangedBrokenScriptIsCompiledOnce() throws Exception {
+        DatabaseFolder folder = folderWithScript("generic/sqlite_jdbc", "this is not groovy {");
+        ResolvedDriver sqlite = driver("org.sqlite.JDBC");
+
+        assertThat(compilationFailure(folder, sqlite)).isSameAs(compilationFailure(folder, sqlite));
+    }
+
+    @Test
+    void fixedScriptIsRecompiled() throws Exception {
+        DatabaseFolder folder = folderWithScript("generic/sqlite_jdbc", "this is not groovy {");
+        ResolvedDriver sqlite = driver("org.sqlite.JDBC");
+        compilationFailure(folder, sqlite);
+
+        Path script = folder.script().orElseThrow();
+        Files.writeString(script, forbidding("fixed_fn"));
+        Files.setLastModifiedTime(script, FileTime.from(Instant.now().plusSeconds(5)));
+
+        assertThat(resolver.resolve(SQLITE, Optional.of(folder), sqlite).dialect().forbiddenFunctions()).containsExactly("fixed_fn");
+    }
+
+    private Throwable compilationFailure(DatabaseFolder folder, ResolvedDriver driver) {
+        return catchThrowableOfType(ScriptCompilationException.class, () -> resolver.resolve(SQLITE, Optional.of(folder), driver));
     }
 
     private DatabaseFolder folderWithScript(String relative, String source) throws IOException {
