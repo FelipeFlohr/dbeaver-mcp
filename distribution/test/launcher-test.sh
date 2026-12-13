@@ -40,6 +40,12 @@ run_launcher "$plain/bin/dbeaver-mcp" --first second || fail "launcher exited wi
 reported "install-dir=$plain" || fail "install-dir from another working directory: $(head -1 "$work/report.txt")"
 reported "argument=--first" && reported "argument=second" || fail "plain arguments were not forwarded"
 [ ! -s "$work/stdout.txt" ] || fail "stdout was not empty: $(cat "$work/stdout.txt")"
+reported "max-heap-size=268435456" || fail "default max heap: $(grep max-heap-size "$work/report.txt")"
+
+export DBEAVER_MCP_JAVA_OPTS=-Xmx512m
+run_launcher "$plain/bin/dbeaver-mcp" || fail "launcher with DBEAVER_MCP_JAVA_OPTS exited with $?"
+unset DBEAVER_MCP_JAVA_OPTS
+reported "max-heap-size=536870912" || fail "DBEAVER_MCP_JAVA_OPTS did not override the max heap: $(grep max-heap-size "$work/report.txt")"
 
 run_launcher "$plain/bin/dbeaver-mcp" "--dbeavermcp.dbeaver.workspace-dir=/tmp/a b" || fail "launcher exited with $?"
 reported "argument=--dbeavermcp.dbeaver.workspace-dir=/tmp/a b" || fail "argument with a space arrived as $(tail -n +2 "$work/report.txt")"

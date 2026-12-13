@@ -27,4 +27,4 @@ case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
   *) LC_ALL=C.UTF-8; export LC_ALL ;;
 esac
 
-exec "$install_dir/runtime/bin/java" "-Ddbeavermcp.install-dir=$install_dir" ${DBEAVER_MCP_JAVA_OPTS:-} -jar "$install_dir/app/quarkus-run.jar" "$@"
+exec "$install_dir/runtime/bin/java" "-Ddbeavermcp.install-dir=$install_dir" -Xmx256m ${DBEAVER_MCP_JAVA_OPTS:-} -jar "$install_dir/app/quarkus-run.jar" "$@"
