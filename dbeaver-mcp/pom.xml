@@ -19,8 +19,8 @@
         <jacoco.version>0.8.16</jacoco.version>
         <coverage.enforce>true</coverage.enforce>
 
-        <dbpeek.version>0.2.0</dbpeek.version>
-        <dbeaver-config.version>1.3.0</dbeaver-config.version>
+        <dbpeek.version>1.0.0-rc.1</dbpeek.version>
+        <dbeaver-config.version>2.0.0-rc.1</dbeaver-config.version>
         <jackson.version>3.2.0</jackson.version>
         <groovy.version>5.1.4</groovy.version>
         <assertj.version>3.27.7</assertj.version>
