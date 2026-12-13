@@ -98,7 +98,7 @@ public class QueryService {
     private static StatementResult run(ReadOnlyConnection connection, String sql, Deadline deadline, int rowLimit) {
         Duration remaining = deadline.remaining();
         if (remaining.isZero()) {
-            return new Failure(TIMEOUT, "Not run: the call reached its " + deadline.describeLimit() + " before this statement", null);
+            return new Failure(TIMEOUT, "Not run: " + deadline.limitReachedBefore("this statement"), null);
         }
         try {
             return rows(connection.query(sql, new QueryLimits(remaining, rowLimit)), rowLimit);

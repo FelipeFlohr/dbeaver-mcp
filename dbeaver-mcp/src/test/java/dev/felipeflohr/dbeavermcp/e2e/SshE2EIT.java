@@ -4,6 +4,7 @@ import dev.felipeflohr.dbeavermcp.ssh.SshContainers;
 import dev.felipeflohr.dbeavermcp.ssh.SshContainers.SshEndpoint;
 import dev.felipeflohr.dbeavermcp.testsupport.DbeaverWorkspaceFixture;
 import dev.felipeflohr.dbeavermcp.testsupport.DbeaverWorkspaceFixture.ConnectionFixture;
+import dev.felipeflohr.dbeavermcp.testsupport.Waits;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -13,7 +14,6 @@ import tools.jackson.databind.JsonNode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 
 import static dev.felipeflohr.dbeavermcp.ssh.SshContainers.DATABASE_PORT;
@@ -108,17 +108,7 @@ class SshE2EIT {
         assertSelectOne(server, PASSWORD_TUNNEL);
         assertSelectOne(server, TWO_HOPS);
 
-        assertThat(sessionsSettledAt(0)).isZero();
-    }
-
-    private int sessionsSettledAt(int expected) {
-        Instant deadline = Instant.now().plus(SESSION_SETTLE_TIMEOUT);
-        int sessions = containers.bastionSessions();
-        while (sessions != expected && Instant.now().isBefore(deadline)) {
-            pause();
-            sessions = containers.bastionSessions();
-        }
-        return sessions;
+        assertThat(Waits.until(containers::bastionSessions, sessions -> sessions == 0, SESSION_SETTLE_TIMEOUT)).isZero();
     }
 
     private ConnectionFixture database(DbeaverWorkspaceFixture workspace, String name, String host) {
@@ -141,14 +131,5 @@ class SshE2EIT {
 
         assertThat(result.error()).as(result.text()).isFalse();
         assertThat(result.result(0).path("rows").path(0).path(0).asInt()).as(result.text()).isEqualTo(1);
-    }
-
-    private static void pause() {
-        try {
-            Thread.sleep(200);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
     }
 }

@@ -10,6 +10,7 @@ import dev.felipeflohr.dbeavermcp.testsupport.FakeConnections;
 import dev.felipeflohr.dbeavermcp.testsupport.FakeJdbc;
 import dev.felipeflohr.dbeavermcp.testsupport.FakeTunnels;
 import dev.felipeflohr.dbeavermcp.testsupport.FakeTunnels.FakeTunnel;
+import dev.felipeflohr.dbeavermcp.testsupport.Waits;
 import dev.felipeflohr.dbeavermcp.time.Deadline;
 import dev.felipeflohr.dbpeek.api.ConnectionException;
 import org.junit.jupiter.api.AfterEach;
@@ -145,14 +146,13 @@ class PerCallConnectionsTest {
                 .hasMessageContaining("time limit");
 
         assertThat(Duration.between(start, Instant.now())).isLessThan(Duration.ofMillis(800));
-        assertThat(lateConnectionsSettled()).isEqualTo(1);
-        assertThat(driver.connectionsStillOpen()).isZero();
+        assertThat(Waits.until(driver::connectionsOpened, opened -> opened == 1, LATE_CONNECTION_SETTLE)).isEqualTo(1);
+        assertThat(Waits.until(driver::connectionsStillOpen, open -> open == 0, LATE_CONNECTION_SETTLE)).isZero();
     }
 
     @Test
-    void nothingIsOpenedOnceTheLimitHasPassed() throws InterruptedException {
-        Deadline deadline = Deadline.after(Duration.ofMillis(1));
-        Thread.sleep(20);
+    void nothingIsOpenedOnceTheLimitHasPassed() {
+        Deadline deadline = Deadline.after(Duration.ZERO);
 
         assertThatThrownBy(() -> connections.withConnection(FakeConnections.throughSsh(driver, "ssh"), deadline, readOnly -> readOnly.query(SQL)))
                 .isInstanceOf(ConnectionException.class)
@@ -167,25 +167,5 @@ class PerCallConnectionsTest {
 
         assertThatThrownBy(() -> connections.withConnection(unavailable, Deadline.after(LIMIT), readOnly -> readOnly.query(SQL)))
                 .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    private int lateConnectionsSettled() {
-        Instant giveUp = Instant.now().plus(LATE_CONNECTION_SETTLE);
-        while (driver.connectionsOpened() == 0 && Instant.now().isBefore(giveUp)) {
-            pause();
-        }
-        while (driver.connectionsStillOpen() > 0 && Instant.now().isBefore(giveUp)) {
-            pause();
-        }
-        return driver.connectionsOpened();
-    }
-
-    private static void pause() {
-        try {
-            Thread.sleep(50);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
     }
 }
