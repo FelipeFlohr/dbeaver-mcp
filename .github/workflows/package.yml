@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: Version in the zip names.
+        description: Version in the zip names and reported by the server.
         required: true
         type: string
 
@@ -54,11 +54,12 @@ jobs:
         run: |
           mvnw=./mvnw
           if [ "$RUNNER_OS" = Windows ]; then mvnw=./mvnw.cmd; fi
-          "$mvnw" -B package -DskipTests
+          "$mvnw" -B package -DskipTests -Dquarkus.application.version="$VERSION"
           "$mvnw" -B -q dependency:copy -Dartifact="$COMMUNITY_DRIVER" -DoutputDirectory="$RUNNER_TEMP/community"
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
 
       - name: Package and test the launchers (Linux, macOS)
         if: runner.os != 'Windows'
@@ -102,7 +103,7 @@ jobs:
         shell: pwsh
         run: |
           $jar = Get-ChildItem (Join-Path $env:RUNNER_TEMP 'community') -Filter '*.jar' | Select-Object -First 1
-          java tools/smoke/SmokeClient.java --install $env:SMOKE_INSTALL --pg-host localhost --pg-port 5432 `
+          java tools/smoke/SmokeClient.java --install $env:SMOKE_INSTALL --version "${{ inputs.version }}" --pg-host localhost --pg-port 5432 `
             --pg-user $env:SMOKE_USER --pg-password $env:SMOKE_PASSWORD --pg-database $env:SMOKE_DATABASE --community-jar $jar.FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

@@ -357,9 +357,9 @@ cd dbeaver-mcp
 ```
 
 The tests start databases and SSH servers with Testcontainers, so Docker must be running. To build a zip for your
-system, run `./mvnw package -DskipTests` in `dbeaver-mcp/`, then, from the repository root,
-`distribution/package.sh <version> <system> <architecture>` (or `distribution\package.ps1` on Windows); the zip lands
-in `target/dist/` at the repository root.
+system, run `./mvnw package -DskipTests -Dquarkus.application.version=<version>` in `dbeaver-mcp/`, then, from the
+repository root, `distribution/package.sh <version> <system> <architecture>` (or `distribution\package.ps1` on Windows);
+the zip lands in `target/dist/` at the repository root.
 
 ## License
 

@@ -56,10 +56,12 @@ public class SmokeClient {
         options.communityJar().ifPresent(jar -> CommunityFolders.install(options.install(), jar));
 
         try (McpProcess server = McpProcess.start(options.install(), List.of("--dbeavermcp.dbeaver.workspace-dir=" + workspace), environment(dbeaver), work.resolve("stderr.log"))) {
-            server.request("initialize", Json.object(
+            Object initialized = server.request("initialize", Json.object(
                     "protocolVersion", "2025-06-18",
                     "capabilities", Json.object(),
                     "clientInfo", Json.object("name", "dbeaver-mcp-smoke", "version", "1")));
+            Object version = Json.at(Json.at(initialized, "serverInfo"), "version");
+            check(options.version().equals(version), "the server reports version " + version + ", expected " + options.version());
             server.notify("notifications/initialized");
 
             List<Object> tools = Json.list(Json.at(server.request("tools/list", Json.object()), "tools"));
@@ -132,6 +134,7 @@ public class SmokeClient {
 
     record Options(
             Path install,
+            String version,
             String pgHost,
             int pgPort,
             String pgUser,
@@ -147,6 +150,7 @@ public class SmokeClient {
             }
             return new Options(
                     Path.of(required(values, "--install")).toAbsolutePath(),
+                    required(values, "--version"),
                     required(values, "--pg-host"),
                     Integer.parseInt(required(values, "--pg-port")),
                     required(values, "--pg-user"),
@@ -158,7 +162,7 @@ public class SmokeClient {
         private static String required(Map<String, String> values, String name) {
             String value = values.get(name);
             if (value == null) {
-                throw new IllegalArgumentException("missing " + name + "; usage: java SmokeClient.java --install <dir> --pg-host <host> "
+                throw new IllegalArgumentException("missing " + name + "; usage: java SmokeClient.java --install <dir> --version <version> --pg-host <host> "
                         + "--pg-port <port> --pg-user <user> --pg-password <password> --pg-database <db> [--community-jar <jar>]");
             }
             return value;
